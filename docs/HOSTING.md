@@ -61,8 +61,15 @@ Prices below were checked in December 2026. They change, so look at the linked p
 From then on it updates itself every 6 hours. The page shows when it last updated, and warns
 visitors if it hasn't updated in over a day.
 
+**One thing to know:** GitHub pauses scheduled workflows in a public repo after 60 days with no
+activity (no commits or other changes). GitHub emails you when it does. To restart it, open the
+**Actions** tab → **Update AI trends** → **Enable workflow**, then **Run workflow** once. The page
+also shows a warning to visitors when it hasn't updated in over a day, so you'll notice.
+
 ### If something goes wrong
 
+- **The site stopped updating after a quiet couple of months:** GitHub paused the schedule after
+  60 days without activity. See "One thing to know" above.
 - **The workflow is skipped:** the repo is still private. See step 1.
 - **"Pages not enabled" error:** see step 2.
 - **A source shows as failed in the log:** that site changed or blocked its feed. The rest still
