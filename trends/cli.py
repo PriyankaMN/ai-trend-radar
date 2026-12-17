@@ -66,7 +66,7 @@ def _career(s, items, fetch_jobs: bool) -> None:
                            int(cfg.get("min_posts", 30)))
         page = build.render_career(s.title, a, cfg["skills"], career.news_counts(cfg["skills"], items),
                                    cfg.get("sources", []), career.takeaway(a), now, errors,
-                                   s.region.get("label", ""), bool(s.career.get("enabled")))
+                                   s.region.get("label", ""))
         s.site_dir.mkdir(parents=True, exist_ok=True)
         (s.site_dir / "career.html").write_text(page, encoding="utf-8")
         _save_json(s.site_dir / "career.json", {"generated": now.isoformat(), **a})

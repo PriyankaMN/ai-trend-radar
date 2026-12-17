@@ -221,7 +221,7 @@ class BuildTests(unittest.TestCase):
             self.assertIn('data-generated="', html)
             self.assertIn('id="stale"', html)
             self.assertGreaterEqual(len(data["items"]), 4)
-            self.assertIn("Career radar", Path(tmp, "site", "career.html").read_text())
+            self.assertIn("What the numbers say", Path(tmp, "site", "career.html").read_text())
             self.assertIn('href="career.html"', html)
 
 
