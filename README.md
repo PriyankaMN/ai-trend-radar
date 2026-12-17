@@ -16,6 +16,12 @@ someone curious about AI, technical or not.
 
 Stories from the last 24 hours get a **New** badge and their own *New today* filter.
 
+The page is interactive: filter by topic (with counts), search (press `/`), sort by top picks
+or newest, open a story for its opportunities and how to use it, **save stories for later**,
+**mark them as read** (with a progress bar and a *hide read* switch), and **share** a link to
+one story. Filters live in the address bar, so a filtered view can be shared too. Saved and read
+marks stay in the reader's own browser; nothing is sent anywhere.
+
 Anyone can open the hosted page. No sign-up, no tracking.
 
 ---

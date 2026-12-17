@@ -40,19 +40,75 @@ border:1px solid var(--line);background:var(--card);color:var(--text);font:inher
 footer{color:var(--muted);font-size:.85rem;padding:24px 18px 40px}footer a{color:var(--accent)}
 .empty{color:var(--muted);text-align:center;padding:30px}
 .stale{background:#fff3cd;color:#664d03;border-radius:10px;padding:10px 14px;margin:0 0 16px}
+.chip .n{color:var(--muted);font-weight:400;margin-left:4px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:-4px 0 16px;color:var(--muted);font-size:.9rem}
+.bar select,.bar button{font:inherit;font-size:.9rem;color:var(--text);background:var(--card);
+border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}
+.bar label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.card.read{opacity:.6}.card.read:hover{opacity:1}.card:target{outline:2px solid var(--accent)}
+.card details{margin-top:6px}.card summary{cursor:pointer;color:var(--accent);font-size:.9rem;font-weight:600}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.act{font:inherit;font-size:.85rem;color:var(--text);background:transparent;border:1px solid var(--line);
+border-radius:999px;padding:3px 11px;cursor:pointer}.act:hover{border-color:var(--accent)}
+.act[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+.progress{height:6px;background:var(--line);border-radius:99px;overflow:hidden;flex:1;min-width:120px;max-width:220px}
+.progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
 """
 
-JS = """
-const chips=[...document.querySelectorAll('.chip')],cards=[...document.querySelectorAll('.card')],
-q=document.getElementById('q'),empty=document.getElementById('empty');let topic='all';
-function apply(){const s=q.value.trim().toLowerCase();let n=0;for(const c of cards){
-const okT=topic==='all'||c.dataset.topics.split(' ').includes(topic);
-const okS=!s||c.textContent.toLowerCase().includes(s);const show=okT&&okS;c.hidden=!show;if(show)n++}
-empty.hidden=n>0}
+JS = r"""
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const main=$('main'),cards=$$('.card'),chips=$$('.chip'),q=$('#q'),empty=$('#empty');
+const store={get(k){try{return new Set(JSON.parse(localStorage.getItem(k)||'[]'))}catch(e){return new Set()}},
+set(k,v){try{localStorage.setItem(k,JSON.stringify([...v]))}catch(e){}}};
+const saved=store.get('atr-saved'),read=store.get('atr-read');
+let topic='all';const order=cards.slice();
+function readHash(){const h=new URLSearchParams(location.hash.slice(1));
+if(h.get('topic')&&chips.some(c=>c.dataset.topic===h.get('topic')))topic=h.get('topic');
+if(h.get('q'))q.value=h.get('q');if(h.get('sort'))$('#sort').value=h.get('sort')}
+function writeHash(){const h=new URLSearchParams();if(topic!=='all')h.set('topic',topic);
+if(q.value.trim())h.set('q',q.value.trim());if($('#sort').value!=='top')h.set('sort',$('#sort').value);
+const s=h.toString();if(s||location.hash.includes('='))history.replaceState(null,'',s?'#'+s:location.pathname)}
+function paint(){for(const c of cards){const id=c.dataset.id;c.classList.toggle('read',read.has(id));
+const sv=$('.save',c),rd=$('.mark',c);sv.setAttribute('aria-pressed',saved.has(id));
+sv.textContent=saved.has(id)?'Saved':'Save for later';rd.setAttribute('aria-pressed',read.has(id));
+rd.textContent=read.has(id)?'Read':'Mark as read'}
+$('#nsaved').textContent=saved.size;const done=cards.filter(c=>read.has(c.dataset.id)).length;
+$('#readcount').textContent=done+' of '+cards.length+' read';
+$('#progress i').style.width=(cards.length?100*done/cards.length:0)+'%'}
+function apply(){const s=q.value.trim().toLowerCase(),hide=$('#hideread').checked;let n=0;
+for(const c of cards){const t=c.dataset.topics.split(' '),id=c.dataset.id;
+const okT=topic==='all'||(topic==='saved'?saved.has(id):t.includes(topic));
+const okS=!s||c.textContent.toLowerCase().includes(s);const show=okT&&okS&&!(hide&&read.has(id));
+c.hidden=!show;if(show)n++}
+empty.hidden=n>0;empty.textContent=topic==='saved'&&!saved.size?
+'Nothing saved yet. Press "Save for later" on any story.':'Nothing matches. Try another topic or word.';writeHash()}
+function sort(){const by=$('#sort').value;const list=order.slice();
+if(by==='new')list.sort((a,b)=>b.dataset.pub.localeCompare(a.dataset.pub));
+for(const c of list)main.insertBefore(c,empty);apply()}
 chips.forEach(b=>b.addEventListener('click',()=>{topic=b.dataset.topic;
-chips.forEach(x=>x.setAttribute('aria-pressed',x===b));apply()}));q.addEventListener('input',apply);
+chips.forEach(x=>x.setAttribute('aria-pressed',x===b));apply()}));
+q.addEventListener('input',apply);$('#sort').addEventListener('change',sort);
+$('#hideread').addEventListener('change',()=>{store.set('atr-hide',$('#hideread').checked?['1']:[]);apply()});
+$('#expand').addEventListener('click',e=>{const open=e.target.dataset.open!=='1';
+$$('.card details').forEach(d=>d.open=open);e.target.dataset.open=open?'1':'0';
+e.target.textContent=open?'Close all':'Open all'});
+function toggle(set,key,id){set.has(id)?set.delete(id):set.add(id);store.set(key,set);paint();apply()}
+main.addEventListener('click',async e=>{const c=e.target.closest('.card');if(!c)return;const id=c.dataset.id;
+if(e.target.closest('.save'))toggle(saved,'atr-saved',id);
+else if(e.target.closest('.mark'))toggle(read,'atr-read',id);
+else if(e.target.closest('h3 a')){read.add(id);store.set('atr-read',read);paint()}
+else if(e.target.closest('.share')){const b=e.target.closest('.share'),
+url=location.href.split('#')[0]+'#'+c.id,title=$('h3',c).textContent;
+try{if(navigator.share){await navigator.share({title,url});return}
+await navigator.clipboard.writeText(title+' '+url);b.textContent='Link copied'}
+catch(err){b.textContent='Copy failed'}setTimeout(()=>b.textContent='Share',1800)}});
+document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}});
+$('#hideread').checked=store.get('atr-hide').size>0;readHash();
+chips.forEach(x=>x.setAttribute('aria-pressed',x.dataset.topic===topic));paint();sort();
+const target=location.hash.startsWith('#item-')&&document.getElementById(location.hash.slice(1));
+if(target){target.hidden=false;$('details',target)&&($('details',target).open=true);target.scrollIntoView()}
 const gen=Date.parse(document.body.dataset.generated);
-if(gen&&Date.now()-gen>24*3600*1000){const st=document.getElementById('stale');st.hidden=false;
+if(gen&&Date.now()-gen>24*3600*1000){const st=$('#stale');st.hidden=false;
 st.textContent+=' Last update: '+new Date(gen).toLocaleString()+'.'}
 """
 
@@ -78,14 +134,21 @@ def render_card(item: Item, exp: dict, labels: dict[str, str], new: bool = False
         tags += f'<span class="tag t-region">{escape(region_label)}</span>'
     link = safe_link(item.link) or "#"
     blocks = [f'<div class="block"><h4>In plain words</h4><p>{escape(exp.get("plain", ""))}</p></div>']
+    more = []
     if exp.get("opportunities"):
-        blocks.append(f'<div class="block"><h4>Opportunities</h4>{_list(exp["opportunities"])}</div>')
+        more.append(f'<div class="block"><h4>Opportunities</h4>{_list(exp["opportunities"])}</div>')
     if exp.get("how_to_use"):
-        blocks.append(f'<div class="block"><h4>How you could use it</h4>{_list(exp["how_to_use"])}</div>')
+        more.append(f'<div class="block"><h4>How you could use it</h4>{_list(exp["how_to_use"])}</div>')
+    if more:
+        blocks.append('<details><summary>Opportunities and how to use it</summary>' + "".join(more) + '</details>')
+    blocks.append('<div class="actions"><button class="act save" type="button" aria-pressed="false">Save for later</button>'
+                  '<button class="act mark" type="button" aria-pressed="false">Mark as read</button>'
+                  '<button class="act share" type="button">Share</button></div>')
     level = f' · {escape(exp["level"])}' if exp.get("level") else ""
     pts = f" · {item.points} points" if item.points else ""
     return (
-        f'<article class="card" data-topics="{escape(" ".join(item.topics + (["new"] if new else [])))}">'
+        f'<article class="card" id="item-{item.id}" data-id="{item.id}" data-pub="{escape(item.published)}" '
+        f'data-topics="{escape(" ".join(item.topics + (["new"] if new else [])))}">'
         f'<h3><a href="{escape(link)}" target="_blank" rel="noopener noreferrer">{escape(item.title)}</a></h3>'
         f'<div class="meta">{tags}{escape(item.source)} · {_date(item.published)}{pts}{level}</div>'
         + "".join(blocks) + "</article>"
@@ -99,13 +162,17 @@ def render_page(title: str, items: list[Item], explanations: dict[str, dict],
     generated = generated or datetime.now(timezone.utc)
     labels = {**labels, GENERAL: GENERAL_LABEL}
     present = [t for t in labels if any(t in i.topics for i in items)]
-    chips = ['<button class="chip" data-topic="all" aria-pressed="true">All</button>']
-    if any(is_new(i, generated) for i in items):
-        chips.append('<button class="chip" data-topic="new" aria-pressed="false">New today</button>')
-    chips += [
-        f'<button class="chip" data-topic="{escape(t)}" aria-pressed="false">{escape(labels[t])}</button>'
-        for t in present
-    ]
+    def chip(key: str, label: str, n: int | str) -> str:
+        return (f'<button class="chip" data-topic="{escape(key)}" aria-pressed="false">'
+                f'{escape(label)}<span class="n">{escape(str(n))}</span></button>')
+
+    n_new = sum(is_new(i, generated) for i in items)
+    chips = [chip("all", "All", len(items))]
+    if n_new:
+        chips.append(chip("new", "New today", n_new))
+    chips += [chip(t, labels[t], sum(t in i.topics for i in items)) for t in present]
+    chips.append('<button class="chip" data-topic="saved" aria-pressed="false">Saved'
+                 '<span class="n" id="nsaved">0</span></button>')
     digest_html = ""
     if digest and digest.get("themes"):
         lis = "".join(
@@ -132,11 +199,16 @@ def render_page(title: str, items: list[Item], explanations: dict[str, dict],
 <p class="sub">The latest AI trends in plain words: what happened, what it opens up, and what you can do with it.
 Updated {generated.strftime("%d %b %Y, %H:%M")} UTC · {len(items)} items</p>
 {digest_html}
-<div class="controls">{"".join(chips)}<input id="q" type="search" placeholder="Search trends" aria-label="Search trends"></div>
+<div class="controls">{"".join(chips)}<input id="q" type="search" placeholder="Search trends (press /)" aria-label="Search trends"></div>
+<div class="bar"><label>Sort <select id="sort" aria-label="Sort stories"><option value="top">Top picks</option>
+<option value="new">Newest first</option></select></label>
+<label><input type="checkbox" id="hideread"> Hide stories I've read</label>
+<button type="button" id="expand">Open all</button>
+<span class="progress" id="progress" aria-hidden="true"><i></i></span><span id="readcount"></span></div>
 </header>
 <main>{cards}<p id="empty" class="empty" hidden>Nothing matches. Try another topic or word.</p></main>
 <footer>Explanations written by {escape(by)} from each source's headline and summary, so read the
-original before acting on it.{escape(err_note)} Data: <a href="trends.json">trends.json</a>.</footer>
+original before acting on it. Saved and read marks stay in your own browser only.{escape(err_note)} Data: <a href="trends.json">trends.json</a>.</footer>
 <script>{JS}</script></body></html>"""
 
 

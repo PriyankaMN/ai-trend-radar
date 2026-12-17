@@ -225,3 +225,15 @@ class BuildTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InteractiveTests(unittest.TestCase):
+    def test_page_has_interactive_controls(self):
+        it = fetch.Item("Chip news", "https://x.test/9", "S", NOW.isoformat(), "Summary.", topics=["hardware"])
+        exp = {"plain": "P", "opportunities": ["O"], "how_to_use": ["U"]}
+        page = build.render_page("T", [it], {it.id: exp}, {"hardware": "Chips"}, None, "none", NOW)
+        for needle in ('id="item-' + it.id + '"', 'class="act save"', 'class="act mark"', 'class="act share"',
+                       'id="sort"', 'id="hideread"', 'data-topic="saved"', "<details>",
+                       '<span class="n">1</span>'):
+            self.assertIn(needle, page)
+

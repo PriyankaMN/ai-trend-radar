@@ -40,9 +40,9 @@ keywords = [
 label = "Business & jobs"
 weight = 0.9
 keywords = [
-  "funding", "raises", "raised", "series a", "series b", "series c", "valuation*",
-  "ipo", "acquisition*", "acquires", "acquired", "merger*", "startup*", "investor*",
-  "investment*", "revenue", "earnings", "profit*", "layoff*", "hiring", "jobs",
+  "funding", "raises", "raised", "invest*", "acquir*", "series a", "series b", "series c", "valuation*",
+  "ipo", "acquisition*", "merger*", "startup*",
+  "revenue", "earnings", "profit*", "layoff*", "hiring", "jobs",
   "workforce", "workers", "employ*", "careers", "salar*", "partnership*", "deal", "deals",
   "enterprise*", "customers", "market share", "pricing", "subscription*",
 ]
