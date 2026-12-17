@@ -29,7 +29,7 @@ class Item:
     summary: str = ""
     points: int = 0
     topics: list[str] = field(default_factory=list)
-    asia: bool = False
+    region: bool = False
     ai_only: bool = False
     score: float = 0.0
 

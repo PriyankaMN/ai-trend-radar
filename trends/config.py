@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-DEFAULT_PROFILE = "a software engineer learning AI engineering"
+DEFAULT_PROFILE = "someone curious about AI, with or without a technical background"
 
 DEFAULT_MODELS = {
     "ollama": "llama3.1:8b",
@@ -59,6 +59,7 @@ class Settings:
     sources: list[dict] = field(default_factory=list)
     topics: dict[str, dict] = field(default_factory=dict)
     ai_filter: list[str] = field(default_factory=list)
+    region: dict = field(default_factory=dict)
 
 
 def load_settings(feeds_path: Path | None = None, provider: str | None = None) -> Settings:
@@ -97,4 +98,5 @@ def load_settings(feeds_path: Path | None = None, provider: str | None = None) -
         sources=cfg.get("sources", []),
         topics=cfg.get("topics", {}),
         ai_filter=cfg.get("ai_filter", {}).get("keywords", []),
+        region=cfg.get("region", {}),
     )

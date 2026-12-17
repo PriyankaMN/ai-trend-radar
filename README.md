@@ -9,8 +9,10 @@ public sources every few hours, picks the items that matter, and explains each o
 - **Opportunities:** the jobs, skills, products or services it opens up.
 - **How you could use it:** two or three small things you could do this week.
 
-It pays special attention to four areas: **AI security**, **chips, memory and networking**,
-**datacenters (with Asia ranked higher)**, and **models, agents and tools**.
+It sorts the news into seven topics anyone can follow: **new models & research**,
+**apps & tools**, **business & jobs**, **rules & society**, **safety & security**,
+**chips & datacenters**, and **health, science & robots**. The explanations are written for
+someone curious about AI, technical or not.
 
 Stories from the last 24 hours get a **New** badge and their own *New today* filter.
 
@@ -24,14 +26,15 @@ Anyone can open the hosted page. No sign-up, no tracking.
  public feeds & APIs        sort & rank             explain                 publish
 ┌──────────────────┐    ┌────────────────┐    ┌──────────────────┐    ┌──────────────────┐
 │ AI lab blogs     │    │ keep last 7    │    │ an AI model      │    │ static website   │
-│ NVIDIA, DCD,     │ →  │ days, tag by   │ →  │ writes plain     │ →  │ with search and  │
-│ security news,   │    │ topic, drop    │    │ words, chances,  │    │ topic filters    │
-│ arXiv, HN        │    │ duplicates     │    │ how to use it    │    │ (GitHub Pages)   │
+│ The Verge, Ars,  │ →  │ days, tag by   │ →  │ writes plain     │ →  │ with search and  │
+│ Wired, MIT, TC,  │    │ topic, drop    │    │ words, chances,  │    │ topic filters    │
+│ Hacker News      │    │ duplicates     │    │ how to use it    │    │ (GitHub Pages)   │
 └──────────────────┘    └────────────────┘    └──────────────────┘    └──────────────────┘
 ```
 
-1. **Gather** (`trends/fetch.py`): reads RSS/Atom feeds and two public APIs (arXiv and Hacker
-   News). These are the channels sites publish so that apps can follow them. It never scrapes
+1. **Gather** (`trends/fetch.py`): reads RSS/Atom feeds and the public Hacker News API (an
+   arXiv reader is included too, switched off by default). These are the channels sites publish so that apps
+   can follow them. It never scrapes
    pages and never copies whole articles.
 2. **Sort** (`trends/rank.py`): drops anything older than 7 days, sponsored posts and duplicates,
    tags each item by topic with keyword rules from `feeds.toml`, and ranks by topic, freshness
@@ -87,10 +90,13 @@ Everything you'd want to change lives in `feeds.toml`:
 
 - add or remove sources (any RSS/Atom feed, an arXiv search, a Hacker News search),
 - change topic keywords and weights,
-- change how many days and items to keep.
+- change how many days and items to keep,
+- turn on the optional `[region]` section to rank news about one place higher (for example
+  India or Asia) and give it its own tag.
 
 Set `PROFILE` in `.env` (or as a GitHub variable) to change who the tips are written for,
-for example `a product manager in fintech` or `a student learning Python`.
+for example `a product manager in fintech` or `a student learning Python`. Left empty, it
+writes for a general reader.
 
 ## Is it legal to use these sources?
 

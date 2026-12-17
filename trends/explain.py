@@ -49,24 +49,36 @@ Find the 3 to 5 biggest themes. Answer with JSON only:
 }}"""
 
 TOPIC_TIPS = {
+    "models": (
+        "Each new model makes some tasks cheaper and faster, which opens room for new products and services.",
+        "Try the new model on a task from your own day, like a summary or an email, and compare it with what you use now.",
+    ),
+    "tools": (
+        "New AI tools let one person do work that used to take a team, for example writing, coding or design.",
+        "Pick one small chore you repeat every week and try this tool on it for 15 minutes.",
+    ),
+    "business": (
+        "Where money and hiring go shows which AI skills and services companies will pay for next.",
+        "Note which companies and roles are named, and look at one of their job posts to see the skills asked for.",
+    ),
+    "policy": (
+        "New rules create work for people who help companies follow them, and change what products can do.",
+        "Find out whether this rule applies where you live or work, and what it changes for people like you.",
+    ),
     "security": (
-        "Teams shipping AI features need people who can test them for prompt injection and data leaks.",
-        "Read the OWASP Top 10 for LLM Applications and try one attack on a small demo app of your own.",
+        "As more products use AI, people who can spot and prevent misuse, scams and leaks are in demand.",
+        "Check the AI tools you use for what data they keep, and turn on any privacy settings they offer.",
     ),
     "hardware": (
-        "Engineers who understand GPUs, memory bandwidth and networking can tune AI systems for cost and speed.",
-        "Look up the memory and bandwidth figures of the chip mentioned and compare them with one you know.",
+        "Chips and datacenters decide how cheap and fast AI gets, and where the jobs to build and run them appear.",
+        "Note which companies and places are building, and what that means for AI prices and jobs near you.",
     ),
-    "datacenter": (
-        "New datacenter builds create demand for cloud, infrastructure and operations roles, often near the sites.",
-        "Note which companies and cities are building, and check their careers pages for infrastructure roles.",
-    ),
-    "models": (
-        "New models and tools let small teams build products that needed big teams before.",
-        "Try the model or tool on a small task you already know well and note where it helps and where it fails.",
+    "science": (
+        "AI is speeding up work in health and science, creating roles that mix domain knowledge with AI skills.",
+        "Read the original announcement and note what problem it solves and who it will help first.",
     ),
     "general": (
-        "Following AI news closely helps you spot which skills employers will ask for next.",
+        "Following AI news helps you spot which skills and services will be in demand next.",
         "Write a three-line summary of this item in your own words and share it.",
     ),
 }

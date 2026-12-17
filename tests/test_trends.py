@@ -107,13 +107,34 @@ class RankTests(unittest.TestCase):
         self.assertFalse(any(t.startswith("Sponsored") for t in titles))
         self.assertEqual(sum("prompt injection" in t.lower() for t in titles), 1)
 
-    def test_topics_and_asia(self):
+    def test_topics(self):
         by = {i.link: i for i in self.items}
         self.assertIn("security", by["https://example.com/a"].topics)
-        dc = by["https://example.com/b"]
-        self.assertIn("datacenter", dc.topics)
-        self.assertTrue(dc.asia)
+        self.assertIn("hardware", by["https://example.com/b"].topics)
         self.assertIn("hardware", by["https://example.com/c"].topics)
+        self.assertIn("tools", by["https://example.com/d"].topics)
+        self.assertFalse(by["https://example.com/b"].region)  # no [region] set by default
+
+    def test_optional_region_boost(self):
+        region = {"label": "Asia", "boost": 0.6, "keywords": ["malaysia*", "asia*"]}
+        items = rank.rank(self.raw, rank.Tagger(self.s.topics, self.s.ai_filter, region), 7, 40, 6)
+        dc = next(i for i in items if i.link == "https://example.com/b")
+        self.assertTrue(dc.region)
+        page = build.render_page("T", items, {}, {"hardware": "Chips"}, None, "none", region_label="Asia")
+        self.assertIn('class="tag t-region">Asia<', page)
+
+    def test_broad_topics(self):
+        tagger = rank.Tagger(self.s.topics, self.s.ai_filter)
+        cases = {
+            "EU lawmakers agree on new AI Act rules for chatbots": "policy",
+            "AI startup raises $200 million in Series B funding": "business",
+            "New AI model helps doctors spot cancer earlier": "science",
+            "OpenAI rolls out a new ChatGPT feature for students": "tools",
+        }
+        for title, topic in cases.items():
+            it = fetch.Item(title, "https://x.test/" + topic, "S", NOW.isoformat())
+            tagger.tag(it)
+            self.assertIn(topic, it.topics, title)
 
     def test_keyword_prefix_and_whole_word(self):
         rx = rank.compile_keywords(["chip*", "arm"])

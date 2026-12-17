@@ -34,7 +34,7 @@ def cmd_run(args) -> int:
     s = load_settings(provider=args.provider)
     log.info("Provider: %s %s", s.provider, s.model)
     raw, errors = fetch.fetch_all(s.sources, s.days)
-    tagger = rank.Tagger(s.topics, s.ai_filter)
+    tagger = rank.Tagger(s.topics, s.ai_filter, s.region)
     items = rank.rank(raw, tagger, s.days, s.max_items, s.per_source_cap)
     log.info("Kept %d of %d items", len(items), len(raw))
     if not items and errors:
@@ -52,7 +52,8 @@ def _build(s, items, errors) -> int:
     dig = explain.digest(s, items, cache)
     _save_json(cache_path, cache)
     now = datetime.now(timezone.utc)
-    page = build.render_page(s.title, items, exps, labels, dig, s.provider, now, errors)
+    page = build.render_page(s.title, items, exps, labels, dig, s.provider, now, errors,
+                             s.region.get("label", ""))
     out = build.write_site(s.site_dir, page, items, exps, dig, now)
     log.info("Wrote %s", out)
     return 0

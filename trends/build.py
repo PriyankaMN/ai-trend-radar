@@ -11,9 +11,11 @@ from .rank import GENERAL, GENERAL_LABEL
 
 CSS = """
 :root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#5f5f5a;--line:#e3e2dd;--accent:#3d5afe;
---sec:#c62828;--hw:#00838f;--dc:#6a1b9a;--mod:#2e7d32;--gen:#616161}
+--sec:#c62828;--hw:#00838f;--dc:#6a1b9a;--mod:#2e7d32;--gen:#616161;--tool:#1565c0;--biz:#ad5a00;
+--pol:#6a1b9a;--sci:#00796b}
 @media (prefers-color-scheme:dark){:root{--bg:#141414;--card:#1f1f1f;--text:#ececea;--muted:#a3a39e;
---line:#333;--accent:#8c9eff;--sec:#ef9a9a;--hw:#80deea;--dc:#ce93d8;--mod:#a5d6a7;--gen:#bdbdbd}}
+--line:#333;--accent:#8c9eff;--sec:#ef9a9a;--hw:#80deea;--dc:#ce93d8;--mod:#a5d6a7;--gen:#bdbdbd;
+--tool:#90caf9;--biz:#ffcc80;--pol:#ce93d8;--sci:#80cbc4}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
 font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header,main,footer{max-width:960px;margin:0 auto;padding:0 18px}
@@ -28,9 +30,11 @@ border:1px solid var(--line);background:var(--card);color:var(--text);font:inher
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
 .card h3{margin:0 0 6px;font-size:1.1rem;line-height:1.35}.card h3 a{color:inherit;text-decoration:none}
 .card h3 a:hover{text-decoration:underline}.meta{color:var(--muted);font-size:.85rem;margin-bottom:10px}
-.tag{display:inline-block;font-size:.75rem;font-weight:600;border-radius:6px;padding:1px 7px;margin-right:6px;border:1px solid currentColor}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;border-radius:6px;padding:1px 7px;margin-right:6px;border:1px solid currentColor;color:var(--gen)}
 .new{color:#fff;background:var(--accent);border-color:var(--accent)}
-.t-security{color:var(--sec)}.t-hardware{color:var(--hw)}.t-datacenter{color:var(--dc)}.t-models{color:var(--mod)}.t-general{color:var(--gen)}
+.t-security{color:var(--sec)}.t-hardware{color:var(--hw)}.t-region{color:var(--dc)}
+.t-models{color:var(--mod)}.t-tools{color:var(--tool)}.t-business{color:var(--biz)}.t-policy{color:var(--pol)}
+.t-science{color:var(--sci)}.t-general{color:var(--gen)}
 .block h4{margin:12px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .block p{margin:0}.block ul{margin:0;padding-left:20px}
 footer{color:var(--muted);font-size:.85rem;padding:24px 18px 40px}footer a{color:var(--accent)}
@@ -66,11 +70,12 @@ def is_new(item: Item, now: datetime, hours: int = 24) -> bool:
     return (now - datetime.fromisoformat(item.published)).total_seconds() <= hours * 3600
 
 
-def render_card(item: Item, exp: dict, labels: dict[str, str], new: bool = False) -> str:
+def render_card(item: Item, exp: dict, labels: dict[str, str], new: bool = False,
+                region_label: str = "") -> str:
     tags = '<span class="tag new">New</span>' if new else ""
     tags += "".join(f'<span class="tag t-{escape(t)}">{escape(labels.get(t, t))}</span>' for t in item.topics)
-    if item.asia:
-        tags += '<span class="tag t-datacenter">Asia</span>'
+    if item.region and region_label:
+        tags += f'<span class="tag t-region">{escape(region_label)}</span>'
     link = safe_link(item.link) or "#"
     blocks = [f'<div class="block"><h4>In plain words</h4><p>{escape(exp.get("plain", ""))}</p></div>']
     if exp.get("opportunities"):
@@ -89,7 +94,8 @@ def render_card(item: Item, exp: dict, labels: dict[str, str], new: bool = False
 
 def render_page(title: str, items: list[Item], explanations: dict[str, dict],
                 labels: dict[str, str], digest: dict | None, provider: str,
-                generated: datetime | None = None, errors: list[str] | None = None) -> str:
+                generated: datetime | None = None, errors: list[str] | None = None,
+                region_label: str = "") -> str:
     generated = generated or datetime.now(timezone.utc)
     labels = {**labels, GENERAL: GENERAL_LABEL}
     present = [t for t in labels if any(t in i.topics for i in items)]
@@ -110,7 +116,7 @@ def render_page(title: str, items: list[Item], explanations: dict[str, dict],
         digest_html = (f'<section class="digest"><h2>This week in one line</h2>'
                        f'<p>{escape(digest.get("headline", ""))}</p><ul>{lis}</ul></section>')
     new_ids = {i.id for i in items if is_new(i, generated)}
-    cards = "\n".join(render_card(i, explanations.get(i.id, {}), labels, i.id in new_ids) for i in items)
+    cards = "\n".join(render_card(i, explanations.get(i.id, {}), labels, i.id in new_ids, region_label) for i in items)
     by = {"none": "source summaries (no AI model)", "ollama": "a local model (Ollama)",
           "anthropic": "Claude", "openai": "an OpenAI-compatible model"}.get(provider, provider)
     err_note = f" {len(errors)} source(s) could not be read this time." if errors else ""

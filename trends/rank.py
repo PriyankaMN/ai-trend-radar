@@ -28,21 +28,21 @@ def compile_keywords(words: list[str]) -> re.Pattern | None:
 
 
 class Tagger:
-    def __init__(self, topics: dict[str, dict], ai_filter: list[str]):
+    def __init__(self, topics: dict[str, dict], ai_filter: list[str], region: dict | None = None):
         self.topics = {
             key: (compile_keywords(t.get("keywords", [])), float(t.get("weight", 1.0)))
             for key, t in topics.items()
         }
-        dc = topics.get("datacenter", {})
-        self.asia = compile_keywords(dc.get("asia_keywords", []))
-        self.asia_boost = float(dc.get("asia_boost", 0.5))
+        region = region or {}
+        self.region = compile_keywords(region.get("keywords", []))
+        self.region_boost = float(region.get("boost", 0.5))
         self.ai = compile_keywords(ai_filter)
         self.weights = {k: w for k, (_, w) in self.topics.items()}
 
     def tag(self, item: Item) -> None:
         text = f"{item.title} {item.summary}"
         item.topics = [k for k, (rx, _) in self.topics.items() if rx and rx.search(text)]
-        item.asia = bool("datacenter" in item.topics and self.asia and self.asia.search(text))
+        item.region = bool(self.region and self.region.search(text))
 
     def is_ai(self, item: Item) -> bool:
         if item.ai_only:
@@ -82,7 +82,7 @@ def rank(items: list[Item], tagger: Tagger, days: int, max_items: int,
         recency = max(0.0, 1.0 - age_days / days)
         topic_score = min(2.0, sum(tagger.weights.get(t, 0.3) for t in it.topics))
         popularity = min(1.0, math.log10(it.points + 1) / 3) if it.points else 0.0
-        it.score = round(topic_score + recency + popularity + (tagger.asia_boost if it.asia else 0.0), 3)
+        it.score = round(topic_score + recency + popularity + (tagger.region_boost if it.region else 0.0), 3)
         kept.append(it)
 
     kept.sort(key=lambda i: i.score, reverse=True)

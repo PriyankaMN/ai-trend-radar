@@ -10,73 +10,116 @@ per_source_cap = 6     # so one busy feed can't crowd out the rest
 # ---------------------------------------------------------------------------
 # Topics. A keyword ending in * matches any word that starts with it
 # ("chip*" matches chip, chips, chiplet). Others match the whole word/phrase.
+# An item can have several topics. Higher weight = ranked higher.
+# Want a narrower radar? Delete topics or raise the weight of the ones you care about.
 # ---------------------------------------------------------------------------
 
+[topics.models]
+label = "New models & research"
+weight = 1.0
+keywords = [
+  "llm*", "large language model*", "gpt*", "claude", "gemini", "llama*",
+  "mistral", "qwen*", "deepseek", "grok", "open-weight*", "open weight*", "open model*",
+  "reasoning model*", "multimodal", "benchmark*", "foundation model*", "frontier model*",
+  "new model", "model release", "fine-tun*", "training run", "paper", "research*",
+  "breakthrough*", "agi",
+]
+
+[topics.tools]
+label = "Apps & tools"
+weight = 1.0
+keywords = [
+  "chatgpt", "assistant*", "copilot", "chatbot*", "app", "apps", "agent*", "agentic",
+  "launch*", "rolls out", "rolling out", "new feature*", "plugin*", "api", "sdk",
+  "ollama", "mcp", "model context protocol", "coding assistant*", "vibe coding",
+  "browser", "voice mode", "image generat*", "video generat*", "text-to-*",
+  "rag", "retrieval-augmented", "embedding*", "vector database*", "open source", "open-source",
+]
+
+[topics.business]
+label = "Business & jobs"
+weight = 0.9
+keywords = [
+  "funding", "raises", "raised", "series a", "series b", "series c", "valuation*",
+  "ipo", "acquisition*", "acquires", "acquired", "merger*", "startup*", "investor*",
+  "investment*", "revenue", "earnings", "profit*", "layoff*", "hiring", "jobs",
+  "workforce", "workers", "employ*", "careers", "salar*", "partnership*", "deal", "deals",
+  "enterprise*", "customers", "market share", "pricing", "subscription*",
+]
+
+[topics.policy]
+label = "Rules & society"
+weight = 1.0
+keywords = [
+  "regulat*", "law", "laws", "lawmaker*", "legislat*", "ai act", "bill", "senate",
+  "congress", "parliament", "ban", "bans", "banned", "lawsuit*", "sued", "sues",
+  "court*", "judge", "copyright*", "licens*", "government*", "policy", "policies",
+  "election*", "ethic*", "bias", "fairness", "misinformation", "disinformation",
+  "children", "kids", "teen*", "school*", "student*", "teacher*", "education",
+  "energy use", "environment*", "water use",
+]
+
 [topics.security]
-label = "AI security"
-weight = 1.2
+label = "Safety & security"
+weight = 1.0
 keywords = [
   "prompt injection", "jailbreak*", "red team*", "red-team*", "adversarial",
-  "ai safety", "ai security", "llm security", "model security", "vulnerabilit*",
-  "cve", "exploit*", "guardrail*", "data poisoning", "poison*", "model theft",
-  "deepfake*", "malware", "phishing", "supply chain attack*", "backdoor*",
-  "privacy", "misuse", "owasp", "secur*", "attack*", "threat*", "breach*",
+  "ai safety", "ai security", "llm security", "model security", "alignment",
+  "vulnerabilit*", "cve", "exploit*", "guardrail*", "data poisoning", "poison*",
+  "deepfake*", "scam*", "fraud", "malware", "phishing", "supply chain attack*",
+  "backdoor*", "privacy", "misuse", "owasp", "secur*", "attack*", "threat*",
+  "breach*", "leak*", "hack*",
 ]
 
 [topics.hardware]
-label = "Chips, memory & networking"
-weight = 1.1
+label = "Chips & datacenters"
+weight = 0.9
 keywords = [
-  "gpu*", "tpu*", "npu*", "chip*", "semiconductor*", "hbm*", "dram", "sram",
-  "memory bandwidth", "memory architecture*", "accelerator*", "blackwell", "rubin",
-  "tsmc", "asml", "wafer*", "foundr*", "cxl", "nvlink", "infiniband", "ethernet",
-  "interconnect*", "networking", "network fabric", "optical", "photonic*",
-  "co-packaged optics", "silicon", "cuda", "rocm", "instinct", "gaudi", "trainium",
-  "inferentia", "risc-v", "nvidia", "amd", "intel", "broadcom", "micron",
-  "sk hynix", "samsung", "superchip*", "rack-scale", "liquid cooling",
+  "gpu*", "tpu*", "npu*", "chip*", "semiconductor*", "hbm*", "dram", "memory bandwidth",
+  "accelerator*", "blackwell", "rubin", "tsmc", "asml", "wafer*", "foundr*", "cxl",
+  "nvlink", "infiniband", "interconnect*", "photonic*", "silicon", "cuda", "rocm",
+  "trainium", "risc-v", "nvidia", "amd", "intel", "broadcom", "micron", "sk hynix",
+  "superchip*", "liquid cooling", "data center*", "data centre*", "datacenter*",
+  "datacentre*", "hyperscale*", "ai factor*", "gigawatt*", "megawatt*",
+  "compute cluster*", "sovereign ai", "power grid", "cloud region*",
 ]
 
-[topics.datacenter]
-label = "Datacenters (Asia focus)"
-weight = 1.0
+[topics.science]
+label = "Health, science & robots"
+weight = 0.9
 keywords = [
-  "data center*", "data centre*", "datacenter*", "datacentre*", "hyperscale*",
-  "colocation", "ai factor*", "gigawatt*", "megawatt*", "compute cluster*",
-  "sovereign ai", "power grid", "cloud region*",
+  "health*", "medical", "medicine", "doctor*", "hospital*", "patient*", "drug*",
+  "cancer", "diagnos*", "protein*", "biolog*", "genom*", "climate", "weather",
+  "scien*", "physics", "chemistry", "math*", "astronom*", "robot*", "humanoid*",
+  "self-driving", "autonomous vehicle*", "robotaxi*", "drone*",
 ]
-# Items that also mention one of these get an extra boost.
-asia_keywords = [
-  "asia*", "apac", "india*", "mumbai", "chennai", "hyderabad", "bengaluru",
-  "bangalore", "pune", "noida", "singapore*", "malaysia*", "johor", "japan*",
-  "tokyo", "osaka", "korea*", "seoul", "indonesia*", "jakarta", "batam",
-  "vietnam*", "thailand", "taiwan*", "philippine*", "australia*",
-]
-asia_boost = 0.6
 
-[topics.models]
-label = "Models, agents & tools"
-weight = 0.8
-keywords = [
-  "llm*", "large language model*", "gpt*", "claude", "gemini", "llama*",
-  "mistral", "qwen*", "deepseek", "open-weight*", "open weight*", "open model*",
-  "agent*", "agentic", "rag", "retrieval-augmented", "fine-tun*",
-  "reasoning model*", "multimodal", "benchmark*", "ollama", "inference",
-  "mcp", "model context protocol", "embedding*", "vector database*",
-]
+# Optional: rank news about one place higher and give it its own tag.
+# Remove the # signs to turn it on. Example for readers in India and Asia:
+# [region]
+# label = "Asia"
+# boost = 0.6
+# keywords = [
+#   "asia*", "apac", "india*", "mumbai", "chennai", "hyderabad", "bengaluru",
+#   "bangalore", "pune", "delhi", "singapore*", "malaysia*", "japan*", "tokyo",
+#   "korea*", "seoul", "indonesia*", "vietnam*", "thailand", "taiwan*",
+# ]
 
 # Words that make an item from a general tech feed count as AI news.
 [ai_filter]
 keywords = [
   "ai", "a.i.", "artificial intelligence", "machine learning", "deep learning",
   "llm*", "genai", "generative", "neural", "openai", "anthropic", "deepmind",
-  "nvidia", "gpu*", "chatbot*", "copilot", "transformer*",
+  "chatgpt", "claude", "gemini", "chatbot*", "copilot", "transformer*",
 ]
 
 # ---------------------------------------------------------------------------
 # Sources. kind = "rss" (RSS or Atom), "arxiv" or "hn" (Hacker News).
 # ai_only = true means every item from that source is about AI.
+# A source that fails (site down, feed moved) is skipped and listed in the run log.
 # ---------------------------------------------------------------------------
 
+# AI labs and companies
 [[sources]]
 name = "OpenAI"
 kind = "rss"
@@ -102,9 +145,28 @@ url = "https://huggingface.co/blog/feed.xml"
 ai_only = true
 
 [[sources]]
-name = "MIT Technology Review (AI)"
+name = "NVIDIA Blog"
 kind = "rss"
-url = "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+url = "https://blogs.nvidia.com/feed/"
+ai_only = false
+
+# News sites written for a general audience
+[[sources]]
+name = "The Verge (AI)"
+kind = "rss"
+url = "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+ai_only = true
+
+[[sources]]
+name = "Ars Technica (AI)"
+kind = "rss"
+url = "https://arstechnica.com/ai/feed/"
+ai_only = true
+
+[[sources]]
+name = "Wired (AI)"
+kind = "rss"
+url = "https://www.wired.com/feed/tag/ai/latest/rss"
 ai_only = true
 
 [[sources]]
@@ -114,39 +176,22 @@ url = "https://techcrunch.com/category/artificial-intelligence/feed/"
 ai_only = true
 
 [[sources]]
+name = "MIT Technology Review (AI)"
+kind = "rss"
+url = "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+ai_only = true
+
+[[sources]]
+name = "MIT News (AI)"
+kind = "rss"
+url = "https://news.mit.edu/rss/topic/artificial-intelligence2"
+ai_only = true
+
+# Deeper coverage of specific areas
+[[sources]]
 name = "Simon Willison"
 kind = "rss"
 url = "https://simonwillison.net/atom/everything/"
-ai_only = false
-
-[[sources]]
-name = "NVIDIA Blog"
-kind = "rss"
-url = "https://blogs.nvidia.com/feed/"
-ai_only = false
-
-[[sources]]
-name = "NVIDIA Technical Blog"
-kind = "rss"
-url = "https://developer.nvidia.com/blog/feed"
-ai_only = false
-
-[[sources]]
-name = "ServeTheHome"
-kind = "rss"
-url = "https://www.servethehome.com/feed/"
-ai_only = false
-
-[[sources]]
-name = "The Register (datacentre)"
-kind = "rss"
-url = "https://www.theregister.com/data_centre/headlines.atom"
-ai_only = false
-
-[[sources]]
-name = "Data Center Dynamics"
-kind = "rss"
-url = "https://www.datacenterdynamics.com/en/rss/"
 ai_only = false
 
 [[sources]]
@@ -156,16 +201,17 @@ url = "https://feeds.feedburner.com/TheHackersNews"
 ai_only = false
 
 [[sources]]
-name = "arXiv: AI security papers"
-kind = "arxiv"
-query = 'cat:cs.CR AND (abs:"large language model" OR abs:LLM OR abs:"prompt injection")'
-max_results = 15
+name = "Data Center Dynamics"
+kind = "rss"
+url = "https://www.datacenterdynamics.com/en/rss/"
+ai_only = false
 
+# What people are discussing
 [[sources]]
-name = "arXiv: AI hardware papers"
-kind = "arxiv"
-query = 'cat:cs.AR AND (abs:LLM OR abs:"neural network" OR abs:inference)'
-max_results = 10
+name = "Hacker News"
+kind = "hn"
+query = "AI"
+min_points = 150
 
 [[sources]]
 name = "Hacker News"
@@ -173,14 +219,9 @@ kind = "hn"
 query = "LLM"
 min_points = 80
 
-[[sources]]
-name = "Hacker News"
-kind = "hn"
-query = "AI security"
-min_points = 40
-
-[[sources]]
-name = "Hacker News"
-kind = "hn"
-query = "GPU"
-min_points = 60
+# Research papers (more technical). Remove the # signs to add them.
+# [[sources]]
+# name = "arXiv: AI papers"
+# kind = "arxiv"
+# query = 'cat:cs.AI OR cat:cs.CL'
+# max_results = 15
