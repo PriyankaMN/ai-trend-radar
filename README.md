@@ -53,6 +53,9 @@ Anyone can open the hosted page. No sign-up, no tracking.
 
 No packages to install: it uses only the Python standard library (Python 3.11+).
 
+New to the code? **[docs/CODE_WALKTHROUGH.md](docs/CODE_WALKTHROUGH.md)** follows one news story
+through every file, step by step.
+
 ## Choose who writes the explanations
 
 | `LLM_PROVIDER` | What it is | Cost | Works on the hosted site? |
