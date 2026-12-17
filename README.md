@@ -12,6 +12,8 @@ public sources every few hours, picks the items that matter, and explains each o
 It pays special attention to four areas: **AI security**, **chips, memory and networking**,
 **datacenters (with Asia ranked higher)**, and **models, agents and tools**.
 
+Stories from the last 24 hours get a **New** badge and their own *New today* filter.
+
 Anyone can open the hosted page. No sign-up, no tracking.
 
 ---

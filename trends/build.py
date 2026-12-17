@@ -29,6 +29,7 @@ border:1px solid var(--line);background:var(--card);color:var(--text);font:inher
 .card h3{margin:0 0 6px;font-size:1.1rem;line-height:1.35}.card h3 a{color:inherit;text-decoration:none}
 .card h3 a:hover{text-decoration:underline}.meta{color:var(--muted);font-size:.85rem;margin-bottom:10px}
 .tag{display:inline-block;font-size:.75rem;font-weight:600;border-radius:6px;padding:1px 7px;margin-right:6px;border:1px solid currentColor}
+.new{color:#fff;background:var(--accent);border-color:var(--accent)}
 .t-security{color:var(--sec)}.t-hardware{color:var(--hw)}.t-datacenter{color:var(--dc)}.t-models{color:var(--mod)}.t-general{color:var(--gen)}
 .block h4{margin:12px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .block p{margin:0}.block ul{margin:0;padding-left:20px}
@@ -60,8 +61,14 @@ def _list(items: list[str]) -> str:
     return "<ul>" + "".join(f"<li>{escape(x)}</li>" for x in items) + "</ul>"
 
 
-def render_card(item: Item, exp: dict, labels: dict[str, str]) -> str:
-    tags = "".join(f'<span class="tag t-{escape(t)}">{escape(labels.get(t, t))}</span>' for t in item.topics)
+def is_new(item: Item, now: datetime, hours: int = 24) -> bool:
+    """True when the item was published in the last `hours` hours."""
+    return (now - datetime.fromisoformat(item.published)).total_seconds() <= hours * 3600
+
+
+def render_card(item: Item, exp: dict, labels: dict[str, str], new: bool = False) -> str:
+    tags = '<span class="tag new">New</span>' if new else ""
+    tags += "".join(f'<span class="tag t-{escape(t)}">{escape(labels.get(t, t))}</span>' for t in item.topics)
     if item.asia:
         tags += '<span class="tag t-datacenter">Asia</span>'
     link = safe_link(item.link) or "#"
@@ -73,7 +80,7 @@ def render_card(item: Item, exp: dict, labels: dict[str, str]) -> str:
     level = f' · {escape(exp["level"])}' if exp.get("level") else ""
     pts = f" · {item.points} points" if item.points else ""
     return (
-        f'<article class="card" data-topics="{escape(" ".join(item.topics))}">'
+        f'<article class="card" data-topics="{escape(" ".join(item.topics + (["new"] if new else [])))}">'
         f'<h3><a href="{escape(link)}" target="_blank" rel="noopener noreferrer">{escape(item.title)}</a></h3>'
         f'<div class="meta">{tags}{escape(item.source)} · {_date(item.published)}{pts}{level}</div>'
         + "".join(blocks) + "</article>"
@@ -86,7 +93,10 @@ def render_page(title: str, items: list[Item], explanations: dict[str, dict],
     generated = generated or datetime.now(timezone.utc)
     labels = {**labels, GENERAL: GENERAL_LABEL}
     present = [t for t in labels if any(t in i.topics for i in items)]
-    chips = ['<button class="chip" data-topic="all" aria-pressed="true">All</button>'] + [
+    chips = ['<button class="chip" data-topic="all" aria-pressed="true">All</button>']
+    if any(is_new(i, generated) for i in items):
+        chips.append('<button class="chip" data-topic="new" aria-pressed="false">New today</button>')
+    chips += [
         f'<button class="chip" data-topic="{escape(t)}" aria-pressed="false">{escape(labels[t])}</button>'
         for t in present
     ]
@@ -99,7 +109,8 @@ def render_page(title: str, items: list[Item], explanations: dict[str, dict],
         )
         digest_html = (f'<section class="digest"><h2>This week in one line</h2>'
                        f'<p>{escape(digest.get("headline", ""))}</p><ul>{lis}</ul></section>')
-    cards = "\n".join(render_card(i, explanations.get(i.id, {}), labels) for i in items)
+    new_ids = {i.id for i in items if is_new(i, generated)}
+    cards = "\n".join(render_card(i, explanations.get(i.id, {}), labels, i.id in new_ids) for i in items)
     by = {"none": "source summaries (no AI model)", "ollama": "a local model (Ollama)",
           "anthropic": "Claude", "openai": "an OpenAI-compatible model"}.get(provider, provider)
     err_note = f" {len(errors)} source(s) could not be read this time." if errors else ""

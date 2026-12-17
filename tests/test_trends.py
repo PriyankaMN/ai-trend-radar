@@ -171,6 +171,16 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("<img src=x", page)
         self.assertIn("&lt;img src=x", page)
 
+    def test_new_badge(self):
+        fresh = fetch.Item("Fresh GPU news", "https://x.test/5", "S", (NOW - timedelta(hours=3)).isoformat(),
+                           topics=["hardware"])
+        old = fetch.Item("Older GPU news", "https://x.test/6", "S", (NOW - timedelta(days=3)).isoformat(),
+                         topics=["hardware"])
+        page = build.render_page("T", [fresh, old], {}, {"hardware": "Chips"}, None, "none", NOW)
+        self.assertEqual(page.count('class="tag new"'), 1)
+        self.assertIn('data-topic="new"', page)
+        self.assertIn('data-topics="hardware new"', page)
+
     def test_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = {"SITE_DIR": f"{tmp}/site", "DATA_DIR": f"{tmp}/data", "LLM_PROVIDER": "none"}
