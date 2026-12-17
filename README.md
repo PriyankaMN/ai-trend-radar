@@ -1,0 +1,121 @@
+# AI Trend Radar
+
+**The latest AI trends in plain words: what happened, what it opens up, and what you can do with it.**
+
+AI news moves fast and most of it is written for specialists. AI Trend Radar reads trusted
+public sources every few hours, picks the items that matter, and explains each one in three parts:
+
+- **In plain words:** what happened and why it matters, with jargon explained by a simple comparison.
+- **Opportunities:** the jobs, skills, products or services it opens up.
+- **How you could use it:** two or three small things you could do this week.
+
+It pays special attention to four areas: **AI security**, **chips, memory and networking**,
+**datacenters (with Asia ranked higher)**, and **models, agents and tools**.
+
+Anyone can open the hosted page. No sign-up, no tracking.
+
+---
+
+## How it works
+
+```
+ public feeds & APIs        sort & rank             explain                 publish
+┌──────────────────┐    ┌────────────────┐    ┌──────────────────┐    ┌──────────────────┐
+│ AI lab blogs     │    │ keep last 7    │    │ an AI model      │    │ static website   │
+│ NVIDIA, DCD,     │ →  │ days, tag by   │ →  │ writes plain     │ →  │ with search and  │
+│ security news,   │    │ topic, drop    │    │ words, chances,  │    │ topic filters    │
+│ arXiv, HN        │    │ duplicates     │    │ how to use it    │    │ (GitHub Pages)   │
+└──────────────────┘    └────────────────┘    └──────────────────┘    └──────────────────┘
+```
+
+1. **Gather** (`trends/fetch.py`): reads RSS/Atom feeds and two public APIs (arXiv and Hacker
+   News). These are the channels sites publish so that apps can follow them. It never scrapes
+   pages and never copies whole articles.
+2. **Sort** (`trends/rank.py`): drops anything older than 7 days, sponsored posts and duplicates,
+   tags each item by topic with keyword rules from `feeds.toml`, and ranks by topic, freshness
+   and popularity. One busy source can't fill the page.
+3. **Explain** (`trends/explain.py`): sends only the headline and the feed's short summary to an
+   AI model and asks for strict JSON. Each item is explained once and cached, so costs stay tiny.
+   If the model fails, the page still shows the source summary and topic tips.
+4. **Publish** (`trends/build.py`): writes `site/index.html` and `site/trends.json`. Everything
+   from outside is escaped, so a strange headline can't break or attack the page.
+
+No packages to install: it uses only the Python standard library (Python 3.11+).
+
+## Choose who writes the explanations
+
+| `LLM_PROVIDER` | What it is | Cost | Works on the hosted site? |
+|---|---|---|---|
+| `ollama` | A model on your own computer ([ollama.com](https://ollama.com)) | Free | No, only on your computer |
+| `openai` | Any OpenAI-compatible API, such as Google Gemini or OpenAI | Gemini has a free tier | Yes |
+| `anthropic` | Claude API (Haiku is the cheapest) | A few cents a month at this volume | Yes |
+| `none` | No AI: source summary plus topic tips | Free | Yes |
+
+Details and real prices are in [docs/HOSTING.md](docs/HOSTING.md).
+
+## Run it on your computer (5 minutes)
+
+```bash
+git clone https://github.com/PriyankaMN/ai-trend-radar.git
+cd ai-trend-radar
+cp .env.example .env          # Windows: copy .env.example .env
+# edit .env: pick LLM_PROVIDER (ollama is free if you have it)
+
+ollama pull llama3.1:8b       # only if you use Ollama
+python -m trends run          # fetch, explain, build
+python -m trends serve        # open http://localhost:8000
+```
+
+Useful commands:
+
+```bash
+python -m trends run --provider none      # try it without any AI model
+python -m trends build                    # rebuild the page from saved items, no fetching
+python -m unittest discover -s tests -v   # run the tests (no network needed)
+```
+
+## Host it for everyone (free)
+
+GitHub Actions rebuilds the site every 6 hours and GitHub Pages serves it. Step-by-step guide,
+including costs: **[docs/HOSTING.md](docs/HOSTING.md)**.
+
+## Make it yours
+
+Everything you'd want to change lives in `feeds.toml`:
+
+- add or remove sources (any RSS/Atom feed, an arXiv search, a Hacker News search),
+- change topic keywords and weights,
+- change how many days and items to keep.
+
+Set `PROFILE` in `.env` (or as a GitHub variable) to change who the tips are written for,
+for example `a product manager in fintech` or `a student learning Python`.
+
+## Is it legal to use these sources?
+
+The app uses RSS feeds and public APIs that publishers offer for readers and apps, shows only
+the headline, a short explanation and a link back to the original, and never republishes full
+articles or images. That is how feed readers have always worked. If you plan to charge for the
+app, read each source's terms first. This is not legal advice.
+
+## Project layout
+
+```
+feeds.toml                 sources, topics and limits
+trends/config.py           settings from feeds.toml and .env
+trends/fetch.py            RSS/Atom, arXiv and Hacker News readers
+trends/rank.py             topic tagging, de-duplication and ranking
+trends/explain.py          LLM providers, prompts, cache and fallback
+trends/build.py            the static page
+trends/cli.py              python -m trends run | build | serve
+tests/                     tests with sample feeds, no network needed
+.github/workflows/         the 6-hourly update and deploy
+```
+
+## Contributing
+
+Ideas and pull requests are welcome: new sources, better topic rules, translations.
+Open an issue first for bigger changes.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

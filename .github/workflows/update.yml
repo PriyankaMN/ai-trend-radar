@@ -1,0 +1,63 @@
+# Rebuilds the site every 6 hours and publishes it to GitHub Pages.
+name: Update AI trends
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours (UTC)
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Free GitHub Pages needs a public repo, so this waits until the repo is public.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Keeps earlier AI explanations so each news item is explained only once.
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: trends-data-${{ github.run_id }}
+          restore-keys: trends-data-
+
+      - name: Run tests
+        run: python -m unittest discover -s tests
+
+      - name: Fetch, explain and build
+        env:
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'none' }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          PROFILE: ${{ vars.PROFILE }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python -m trends run
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

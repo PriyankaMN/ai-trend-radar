@@ -1,0 +1,186 @@
+# AI Trend Radar: where trends come from and what counts as which topic.
+# Edit this file to add or remove sources. No code changes needed.
+
+[settings]
+title = "AI Trend Radar"
+days = 7               # only keep items from the last N days
+max_items = 40         # items shown on the page
+per_source_cap = 6     # so one busy feed can't crowd out the rest
+
+# ---------------------------------------------------------------------------
+# Topics. A keyword ending in * matches any word that starts with it
+# ("chip*" matches chip, chips, chiplet). Others match the whole word/phrase.
+# ---------------------------------------------------------------------------
+
+[topics.security]
+label = "AI security"
+weight = 1.2
+keywords = [
+  "prompt injection", "jailbreak*", "red team*", "red-team*", "adversarial",
+  "ai safety", "ai security", "llm security", "model security", "vulnerabilit*",
+  "cve", "exploit*", "guardrail*", "data poisoning", "poison*", "model theft",
+  "deepfake*", "malware", "phishing", "supply chain attack*", "backdoor*",
+  "privacy", "misuse", "owasp", "secur*", "attack*", "threat*", "breach*",
+]
+
+[topics.hardware]
+label = "Chips, memory & networking"
+weight = 1.1
+keywords = [
+  "gpu*", "tpu*", "npu*", "chip*", "semiconductor*", "hbm*", "dram", "sram",
+  "memory bandwidth", "memory architecture*", "accelerator*", "blackwell", "rubin",
+  "tsmc", "asml", "wafer*", "foundr*", "cxl", "nvlink", "infiniband", "ethernet",
+  "interconnect*", "networking", "network fabric", "optical", "photonic*",
+  "co-packaged optics", "silicon", "cuda", "rocm", "instinct", "gaudi", "trainium",
+  "inferentia", "risc-v", "nvidia", "amd", "intel", "broadcom", "micron",
+  "sk hynix", "samsung", "superchip*", "rack-scale", "liquid cooling",
+]
+
+[topics.datacenter]
+label = "Datacenters (Asia focus)"
+weight = 1.0
+keywords = [
+  "data center*", "data centre*", "datacenter*", "datacentre*", "hyperscale*",
+  "colocation", "ai factor*", "gigawatt*", "megawatt*", "compute cluster*",
+  "sovereign ai", "power grid", "cloud region*",
+]
+# Items that also mention one of these get an extra boost.
+asia_keywords = [
+  "asia*", "apac", "india*", "mumbai", "chennai", "hyderabad", "bengaluru",
+  "bangalore", "pune", "noida", "singapore*", "malaysia*", "johor", "japan*",
+  "tokyo", "osaka", "korea*", "seoul", "indonesia*", "jakarta", "batam",
+  "vietnam*", "thailand", "taiwan*", "philippine*", "australia*",
+]
+asia_boost = 0.6
+
+[topics.models]
+label = "Models, agents & tools"
+weight = 0.8
+keywords = [
+  "llm*", "large language model*", "gpt*", "claude", "gemini", "llama*",
+  "mistral", "qwen*", "deepseek", "open-weight*", "open weight*", "open model*",
+  "agent*", "agentic", "rag", "retrieval-augmented", "fine-tun*",
+  "reasoning model*", "multimodal", "benchmark*", "ollama", "inference",
+  "mcp", "model context protocol", "embedding*", "vector database*",
+]
+
+# Words that make an item from a general tech feed count as AI news.
+[ai_filter]
+keywords = [
+  "ai", "a.i.", "artificial intelligence", "machine learning", "deep learning",
+  "llm*", "genai", "generative", "neural", "openai", "anthropic", "deepmind",
+  "nvidia", "gpu*", "chatbot*", "copilot", "transformer*",
+]
+
+# ---------------------------------------------------------------------------
+# Sources. kind = "rss" (RSS or Atom), "arxiv" or "hn" (Hacker News).
+# ai_only = true means every item from that source is about AI.
+# ---------------------------------------------------------------------------
+
+[[sources]]
+name = "OpenAI"
+kind = "rss"
+url = "https://openai.com/news/rss.xml"
+ai_only = true
+
+[[sources]]
+name = "Google DeepMind"
+kind = "rss"
+url = "https://deepmind.google/blog/rss.xml"
+ai_only = true
+
+[[sources]]
+name = "Google AI"
+kind = "rss"
+url = "https://blog.google/technology/ai/rss/"
+ai_only = true
+
+[[sources]]
+name = "Hugging Face"
+kind = "rss"
+url = "https://huggingface.co/blog/feed.xml"
+ai_only = true
+
+[[sources]]
+name = "MIT Technology Review (AI)"
+kind = "rss"
+url = "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+ai_only = true
+
+[[sources]]
+name = "TechCrunch (AI)"
+kind = "rss"
+url = "https://techcrunch.com/category/artificial-intelligence/feed/"
+ai_only = true
+
+[[sources]]
+name = "Simon Willison"
+kind = "rss"
+url = "https://simonwillison.net/atom/everything/"
+ai_only = false
+
+[[sources]]
+name = "NVIDIA Blog"
+kind = "rss"
+url = "https://blogs.nvidia.com/feed/"
+ai_only = false
+
+[[sources]]
+name = "NVIDIA Technical Blog"
+kind = "rss"
+url = "https://developer.nvidia.com/blog/feed"
+ai_only = false
+
+[[sources]]
+name = "ServeTheHome"
+kind = "rss"
+url = "https://www.servethehome.com/feed/"
+ai_only = false
+
+[[sources]]
+name = "The Register (datacentre)"
+kind = "rss"
+url = "https://www.theregister.com/data_centre/headlines.atom"
+ai_only = false
+
+[[sources]]
+name = "Data Center Dynamics"
+kind = "rss"
+url = "https://www.datacenterdynamics.com/en/rss/"
+ai_only = false
+
+[[sources]]
+name = "The Hacker News (security)"
+kind = "rss"
+url = "https://feeds.feedburner.com/TheHackersNews"
+ai_only = false
+
+[[sources]]
+name = "arXiv: AI security papers"
+kind = "arxiv"
+query = 'cat:cs.CR AND (abs:"large language model" OR abs:LLM OR abs:"prompt injection")'
+max_results = 15
+
+[[sources]]
+name = "arXiv: AI hardware papers"
+kind = "arxiv"
+query = 'cat:cs.AR AND (abs:LLM OR abs:"neural network" OR abs:inference)'
+max_results = 10
+
+[[sources]]
+name = "Hacker News"
+kind = "hn"
+query = "LLM"
+min_points = 80
+
+[[sources]]
+name = "Hacker News"
+kind = "hn"
+query = "AI security"
+min_points = 40
+
+[[sources]]
+name = "Hacker News"
+kind = "hn"
+query = "GPU"
+min_points = 60
