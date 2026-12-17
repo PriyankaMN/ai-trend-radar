@@ -1,0 +1,307 @@
+"""Career radar: which skills job posts ask for, and which are rising or falling.
+
+Job posts come from boards that openly offer them to apps (see [career] in feeds.toml).
+We never store or show the posts themselves: each post is reduced to a date and the
+list of skills it mentions, kept in data/career.json for about two months.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from . import fetch as _fetch
+from .fetch import clean_text, parse_date, parse_feed
+from .rank import compile_keywords
+
+log = logging.getLogger(__name__)
+
+KEEP_DAYS = 70
+TEXT_LIMIT = 4000
+HN_SEARCH = ("https://hn.algolia.com/api/v1/search_by_date?"
+             + urllib.parse.urlencode({"tags": "story,author_whoishiring", "hitsPerPage": "10"}))
+REMOTE_RE = re.compile(r"\bremote\b", re.IGNORECASE)
+
+
+@dataclass
+class Post:
+    key: str          # unique id, e.g. "hn:12345"
+    source: str
+    date: datetime
+    text: str         # used for counting only, never saved
+    remote: bool = False
+
+
+# ---------------------------------------------------------------- parsers
+
+def _when(value) -> datetime | None:
+    if isinstance(value, (int, float)) and value > 0:
+        return datetime.fromtimestamp(value, timezone.utc)
+    if isinstance(value, str) and value.isdigit():
+        return datetime.fromtimestamp(int(value), timezone.utc)
+    return parse_date(value) if isinstance(value, str) else None
+
+
+def _text(*parts) -> str:
+    out = []
+    for p in parts:
+        if isinstance(p, (list, tuple)):
+            p = " ".join(str(x) for x in p if x)
+        if p:
+            out.append(str(p))
+    return clean_text(" ".join(out), TEXT_LIMIT)
+
+
+def parse_hn_threads(data: bytes) -> list[dict]:
+    """The monthly 'Ask HN: Who is hiring?' threads, newest first."""
+    hits = json.loads(data).get("hits", [])
+    threads = [h for h in hits if str(h.get("title", "")).lower().startswith("ask hn: who is hiring")]
+    threads.sort(key=lambda h: int(h.get("created_at_i") or 0), reverse=True)
+    return [{"id": str(h.get("objectID")), "title": h.get("title", "")} for h in threads]
+
+
+def parse_hn_thread(data: bytes, source: str) -> list[Post]:
+    """Each top-level comment in a 'Who is hiring?' thread is one job post."""
+    posts = []
+    for c in json.loads(data).get("children", []) or []:
+        text = _text(c.get("text"))
+        dt = _when(c.get("created_at_i")) or _when(c.get("created_at"))
+        if not text or dt is None:
+            continue
+        posts.append(Post(f"hn:{c.get('id')}", source, dt, text, bool(REMOTE_RE.search(text))))
+    return posts
+
+
+def parse_remotive(data: bytes, source: str) -> list[Post]:
+    posts = []
+    for j in json.loads(data).get("jobs", []) or []:
+        dt = _when(j.get("publication_date"))
+        if dt is None or not j.get("title"):
+            continue
+        text = _text(j.get("title"), j.get("category"), j.get("candidate_required_location"),
+                     j.get("description"))
+        posts.append(Post(f"remotive:{j.get('id')}", source, dt, text, True))
+    return posts
+
+
+def parse_remoteok(data: bytes, source: str) -> list[Post]:
+    payload = json.loads(data)
+    posts = []
+    for j in payload if isinstance(payload, list) else []:
+        if not isinstance(j, dict) or not j.get("position"):
+            continue  # the first entry is Remote OK's legal notice
+        dt = _when(j.get("epoch")) or _when(j.get("date"))
+        if dt is None:
+            continue
+        text = _text(j.get("position"), j.get("tags"), j.get("location"), j.get("description"))
+        posts.append(Post(f"remoteok:{j.get('id') or j.get('slug')}", source, dt, text, True))
+    return posts
+
+
+def parse_himalayas(data: bytes, source: str) -> tuple[list[Post], str]:
+    payload = json.loads(data)
+    posts = []
+    for j in payload.get("jobs", []) or []:
+        dt = _when(j.get("pubDate"))
+        if dt is None or not j.get("title"):
+            continue
+        text = _text(j.get("title"), j.get("categories"), j.get("parentCategories"),
+                     j.get("locationRestrictions"), j.get("excerpt"), j.get("description"))
+        key = j.get("guid") or j.get("applicationLink") or j.get("title")
+        posts.append(Post(f"himalayas:{key}", source, dt, text, True))
+    return posts, str(payload.get("nextCursor") or "")
+
+
+def parse_arbeitnow(data: bytes, source: str) -> list[Post]:
+    posts = []
+    for j in json.loads(data).get("data", []) or []:
+        dt = _when(j.get("created_at"))
+        if dt is None or not j.get("title"):
+            continue
+        text = _text(j.get("title"), j.get("tags"), j.get("job_types"), j.get("location"),
+                     j.get("description"))
+        posts.append(Post(f"arbeitnow:{j.get('slug')}", source, dt, text, bool(j.get("remote"))))
+    return posts
+
+
+def parse_job_rss(data: bytes, source: str) -> list[Post]:
+    return [Post(f"rss:{it.id}", source, parse_date(it.published), _text(it.title, it.summary), True)
+            for it in parse_feed(data, source)]
+
+
+# ---------------------------------------------------------------- fetching
+
+def http_get(url: str) -> bytes:
+    return _fetch.http_get(url)  # looked up at call time so tests can swap it out
+
+
+def fetch_source(src: dict, get=http_get) -> list[Post]:
+    kind, name = src.get("kind"), src["name"]
+    if kind == "hn_hiring":
+        threads = parse_hn_threads(get(HN_SEARCH))[: int(src.get("threads", 2))]
+        posts = []
+        for t in threads:
+            posts += parse_hn_thread(get(f"https://hn.algolia.com/api/v1/items/{t['id']}"), name)
+        return posts
+    if kind == "remotive":
+        return parse_remotive(get("https://remotive.com/api/remote-jobs"), name)
+    if kind == "remoteok":
+        return parse_remoteok(get("https://remoteok.com/api"), name)
+    if kind == "himalayas":
+        posts, cursor = [], ""
+        for _ in range(int(src.get("pages", 5))):
+            url = "https://himalayas.app/jobs/api?limit=20"
+            if cursor:
+                url += "&cursor=" + urllib.parse.quote(cursor)
+            got, cursor = parse_himalayas(get(url), name)
+            posts += got
+            if not cursor or not got:
+                break
+        return posts
+    if kind == "arbeitnow":
+        return parse_arbeitnow(get("https://www.arbeitnow.com/api/job-board-api"), name)
+    if kind == "rss":
+        return parse_job_rss(get(src["url"]), name)
+    raise ValueError(f"Unknown job source kind: {kind}")
+
+
+def fetch_jobs(sources: list[dict], last_fetched: dict[str, str], now: datetime,
+               get=http_get) -> tuple[list[Post], list[str], list[str]]:
+    """Returns (posts, errors, names fetched). Sources asked too recently are skipped."""
+    due = []
+    for src in sources:
+        last = parse_date(last_fetched.get(src["name"]))
+        wait = float(src.get("every_hours", 0))
+        if last and wait and now - last < timedelta(hours=wait):
+            log.info("%-32s skipped (asked %s ago)", src["name"], now - last)
+            continue
+        due.append(src)
+
+    def one(src):
+        try:
+            return src, fetch_source(src, get), None
+        except Exception as exc:  # noqa: BLE001 - report and carry on
+            return src, [], f"{src.get('name')}: {exc.__class__.__name__}: {exc}"
+
+    posts, errors, fetched = [], [], []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for src, got, err in pool.map(one, due):
+            if err:
+                log.warning("Skipped %s", err)
+                errors.append(err)
+            else:
+                log.info("%-32s %4d job posts", src["name"], len(got))
+                posts += got
+                fetched.append(src["name"])
+    return posts, errors, fetched
+
+
+# ---------------------------------------------------------------- counting
+
+class SkillTagger:
+    def __init__(self, skills: list[dict], ai_keywords: list[str], region: dict | None = None):
+        self.skills = [(s["name"], compile_keywords(s.get("keywords", []))) for s in skills]
+        self.ai = compile_keywords(ai_keywords)
+        self.region = compile_keywords((region or {}).get("keywords", []))
+
+    def record(self, post: Post) -> dict:
+        """What we keep about a post: its date, source and which skills it mentions."""
+        t = post.text
+        return {
+            "d": post.date.date().isoformat(),
+            "src": post.source,
+            "s": [name for name, rx in self.skills if rx and rx.search(t)],
+            "ai": bool(self.ai and self.ai.search(t)),
+            "remote": bool(post.remote),
+            "region": bool(self.region and self.region.search(t)),
+        }
+
+
+def update_history(history: dict, posts: list[Post], tagger: SkillTagger, fetched: list[str],
+                   now: datetime) -> dict:
+    records = history.setdefault("posts", {})
+    for p in posts:
+        records[p.key] = tagger.record(p)
+    cutoff = (now - timedelta(days=KEEP_DAYS)).date().isoformat()
+    history["posts"] = {k: v for k, v in records.items() if v.get("d", "") >= cutoff}
+    stamps = history.setdefault("fetched", {})
+    for name in fetched:
+        stamps[name] = now.isoformat()
+    return history
+
+
+def _window(records: list[dict], start: str, end: str) -> list[dict]:
+    return [r for r in records if start <= r.get("d", "") < end]
+
+
+def analyse(history: dict, skills: list[dict], now: datetime, window_days: int = 30,
+            min_posts: int = 30) -> dict:
+    """Share of posts mentioning each skill: last `window_days` vs the window before."""
+    records = list(history.get("posts", {}).values())
+    end = (now + timedelta(days=1)).date().isoformat()
+    mid = (now - timedelta(days=window_days)).date().isoformat()
+    start = (now - timedelta(days=2 * window_days)).date().isoformat()
+    cur, prev = _window(records, mid, end), _window(records, start, mid)
+    has_prev = len(prev) >= min_posts
+
+    def share(rows, test) -> float:
+        return 100.0 * sum(1 for r in rows if test(r)) / len(rows) if rows else 0.0
+
+    rows = []
+    for s in skills:
+        name = s["name"]
+        now_pct = share(cur, lambda r: name in r.get("s", []))
+        before = share(prev, lambda r: name in r.get("s", [])) if has_prev else None
+        rows.append({"name": name, "now": round(now_pct, 1),
+                     "before": None if before is None else round(before, 1),
+                     "change": None if before is None else round(now_pct - before, 1),
+                     "count": sum(1 for r in cur if name in r.get("s", []))})
+    rows.sort(key=lambda r: (-r["now"], r["name"]))
+    by_source: dict[str, int] = {}
+    for r in cur:
+        by_source[r.get("src", "?")] = by_source.get(r.get("src", "?"), 0) + 1
+    return {
+        "posts": len(cur), "posts_before": len(prev), "has_before": has_prev,
+        "window_days": window_days,
+        "ai": round(share(cur, lambda r: r.get("ai")), 0),
+        "remote": round(share(cur, lambda r: r.get("remote")), 0),
+        "region": round(share(cur, lambda r: r.get("region")), 0),
+        "skills": rows, "by_source": by_source,
+        "enough": len(cur) >= min_posts,
+    }
+
+
+def takeaway(a: dict) -> list[str]:
+    """Plain sentences from the numbers. No AI needed."""
+    if not a["enough"]:
+        return ["There aren't enough job posts yet to say much. Check back after the next update."]
+    top = [r for r in a["skills"] if r["now"] > 0][:3]
+    lines = []
+    if top:
+        names = ", ".join(f"{r['name']} ({r['now']:.0f}%)" for r in top)
+        lines.append(f"Most asked for in the last {a['window_days']} days: {names}.")
+    moved = [r for r in a["skills"] if r["change"] is not None]
+    up = max(moved, key=lambda r: r["change"], default=None)
+    down = min(moved, key=lambda r: r["change"], default=None)
+    if up and up["change"] >= 1:
+        lines.append(f"Rising fastest: {up['name']}, up {up['change']:.0f} points on the {a['window_days']} days before.")
+    if down and down["change"] <= -1:
+        lines.append(f"Falling most: {down['name']}, down {abs(down['change']):.0f} points.")
+    if not moved:
+        lines.append("Rises and falls will show once the radar has a second month of posts.")
+    lines.append(f"{a['ai']:.0f}% of posts mention AI at all.")
+    return lines
+
+
+def news_counts(skills: list[dict], items) -> dict[str, int]:
+    """How many of this week's news stories match each skill's search word (same as the page's search box)."""
+    texts = [f"{i.title} {i.summary}".lower() for i in items]
+    out = {}
+    for s in skills:
+        word = (s.get("search") or (s.get("keywords") or [""])[0]).rstrip("*").lower()
+        out[s["name"]] = sum(1 for t in texts if word and word in t) if word else 0
+    return out

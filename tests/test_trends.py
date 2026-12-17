@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from trends import build, cli, explain, fetch, rank
+from trends import build, career, cli, explain, fetch, rank
 from trends.config import load_settings
 
 NOW = datetime.now(timezone.utc)
@@ -221,10 +221,9 @@ class BuildTests(unittest.TestCase):
             self.assertIn('data-generated="', html)
             self.assertIn('id="stale"', html)
             self.assertGreaterEqual(len(data["items"]), 4)
+            self.assertIn("Career radar", Path(tmp, "site", "career.html").read_text())
+            self.assertIn('href="career.html"', html)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class InteractiveTests(unittest.TestCase):
@@ -237,3 +236,130 @@ class InteractiveTests(unittest.TestCase):
                        '<span class="n">1</span>'):
             self.assertIn(needle, page)
 
+
+# ---------------------------------------------------------------- career radar
+
+TS = lambda d: int((NOW - timedelta(days=d)).timestamp())  # noqa: E731
+HN_THREADS = json.dumps({"hits": [
+    {"title": "Ask HN: Who wants to be hired? (December 2026)", "objectID": "3", "created_at_i": TS(1)},
+    {"title": "Ask HN: Who is hiring? (December 2026)", "objectID": "2", "created_at_i": TS(5)},
+    {"title": "Ask HN: Who is hiring? (November 2026)", "objectID": "1", "created_at_i": TS(40)},
+]}).encode()
+HN_DEC = json.dumps({"children": [
+    {"id": 21, "created_at_i": TS(4), "text": "Acme | ML Engineer | REMOTE | PyTorch, LLM agents, RAG with pgvector"},
+    {"id": 22, "created_at_i": TS(3), "text": "Beta | Backend | Bengaluru | Python, Postgres, Kubernetes"},
+    {"id": 23, "created_at_i": TS(3), "text": ""},
+]}).encode()
+HN_NOV = json.dumps({"children": [
+    {"id": 11, "created_at_i": TS(38), "text": "Gamma | Data engineer | Spark, Airflow, SQL"},
+    {"id": 12, "created_at_i": TS(37), "text": "Delta | Frontend | React, TypeScript"},
+]}).encode()
+REMOTIVE = json.dumps({"0-legal-notice": "x", "job-count": 1, "jobs": [
+    {"id": 7, "title": "AI Engineer", "category": "Software Development", "publication_date": ISO(2),
+     "candidate_required_location": "Worldwide", "description": "<p>Build <b>LLM</b> apps in Python on AWS</p>"}]}).encode()
+REMOTEOK = json.dumps([{"legal": "notice"},
+    {"id": "9", "position": "Rust developer", "tags": ["rust", "gpu"], "epoch": TS(1), "description": "CUDA kernels"}]).encode()
+HIMALAYAS = json.dumps({"jobs": [{"title": "Security Engineer", "guid": "h1", "pubDate": TS(2),
+    "categories": ["Security"], "locationRestrictions": ["India"], "description": "AppSec and prompt injection"}],
+    "nextCursor": ""}).encode()
+ARBEITNOW = json.dumps({"data": [{"slug": "a1", "title": "Data Engineer", "tags": ["dbt"], "remote": False,
+    "location": "Berlin", "created_at": TS(6), "description": "SQL and Snowflake"}]}).encode()
+SKILLS = [
+    {"name": "LLMs", "keywords": ["llm*"], "search": "LLM", "what": "W", "start": "S"},
+    {"name": "Python", "keywords": ["python"]},
+    {"name": "Rust", "keywords": ["rust"]},
+    {"name": "Data", "keywords": ["data engineer*", "spark", "dbt"]},
+    {"name": "Security", "keywords": ["appsec", "prompt injection"]},
+]
+
+
+def fake_jobs(url):
+    if "search_by_date" in url:
+        return HN_THREADS
+    if url.endswith("/items/2"):
+        return HN_DEC
+    if url.endswith("/items/1"):
+        return HN_NOV
+    if url.endswith("/items/3"):
+        raise AssertionError("'Who wants to be hired?' must be skipped")
+    if "remotive" in url:
+        return REMOTIVE
+    if "remoteok" in url:
+        return REMOTEOK
+    if "himalayas" in url:
+        return HIMALAYAS
+    if "arbeitnow" in url:
+        return ARBEITNOW
+    raise OSError("offline")
+
+
+JOB_SOURCES = [{"name": n, "kind": k} for n, k in (("HN", "hn_hiring"), ("Remotive", "remotive"),
+               ("Remote OK", "remoteok"), ("Himalayas", "himalayas"), ("Arbeitnow", "arbeitnow"))]
+
+
+class CareerTests(unittest.TestCase):
+    def test_parsers(self):
+        self.assertEqual([t["id"] for t in career.parse_hn_threads(HN_THREADS)], ["2", "1"])
+        posts = career.parse_hn_thread(HN_DEC, "HN")
+        self.assertEqual(len(posts), 2)  # the empty comment is dropped
+        self.assertTrue(posts[0].remote)
+        self.assertEqual(len(career.parse_remoteok(REMOTEOK, "R")), 1)  # legal notice skipped
+        hp, cursor = career.parse_himalayas(HIMALAYAS, "H")
+        self.assertEqual((len(hp), cursor), (1, ""))
+        self.assertFalse(career.parse_arbeitnow(ARBEITNOW, "A")[0].remote)
+
+    def test_counts_and_change(self):
+        posts, errors, fetched = career.fetch_jobs(JOB_SOURCES, {}, NOW, get=fake_jobs)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(posts), 8)
+        tagger = career.SkillTagger(SKILLS, ["llm*", "ai"], {"keywords": ["india", "bengaluru"]})
+        h = career.update_history({}, posts, tagger, fetched, NOW)
+        self.assertNotIn("text", json.dumps(h))  # posts themselves are never stored
+        a = career.analyse(h, SKILLS, NOW, window_days=30, min_posts=2)
+        rows = {r["name"]: r for r in a["skills"]}
+        self.assertEqual(a["posts"], 6)
+        self.assertEqual(a["posts_before"], 2)
+        self.assertEqual(rows["Data"]["count"], 1)
+        self.assertAlmostEqual(rows["Data"]["change"], round(100 / 6 - 50, 1))
+        self.assertEqual(a["region"], round(200 / 6))
+        self.assertTrue(any("Rising fastest" in x for x in career.takeaway(a)))
+
+    def test_throttle_and_pruning(self):
+        recent = {"Remotive": (NOW - timedelta(hours=2)).isoformat()}
+        src = [{"name": "Remotive", "kind": "remotive", "every_hours": 5}]
+        posts, _, fetched = career.fetch_jobs(src, recent, NOW, get=fake_jobs)
+        self.assertEqual((posts, fetched), ([], []))
+        old = {"posts": {"x": {"d": (NOW - timedelta(days=100)).date().isoformat(), "s": []}}}
+        self.assertEqual(career.update_history(old, [], career.SkillTagger([], []), [], NOW)["posts"], {})
+
+    def test_failed_board_is_reported(self):
+        posts, errors, _ = career.fetch_jobs([{"name": "Gone", "kind": "rss", "url": "https://x.test"}],
+                                             {}, NOW, get=fake_jobs)
+        self.assertEqual(posts, [])
+        self.assertEqual(len(errors), 1)
+
+    def test_page(self):
+        posts, _, fetched = career.fetch_jobs(JOB_SOURCES, {}, NOW, get=fake_jobs)
+        h = career.update_history({}, posts, career.SkillTagger(SKILLS, ["llm*"]), fetched, NOW)
+        a = career.analyse(h, SKILLS, NOW, min_posts=2)
+        item = fetch.Item("New LLM <script>", "https://x.test/1", "S", NOW.isoformat(), "About LLMs")
+        news = career.news_counts(SKILLS, [item])
+        self.assertEqual(news["LLMs"], 1)
+        srcs = [{"name": "Remotive <b>", "home": "https://remotive.com"}, {"name": "Bad", "home": "javascript:x"}]
+        page = build.render_career("T", a, SKILLS, news, srcs, career.takeaway(a), NOW, ["x"], "India")
+        self.assertIn('href="index.html#q=LLM"', page)
+        self.assertIn("Remotive &lt;b&gt;", page)
+        self.assertNotIn("javascript:", page)
+        self.assertIn("mention India", page)
+        self.assertIn("be read this time", page)
+        self.assertIn('aria-current="page"', page)
+        self.assertIn('data-sort="up"', page)
+
+    def test_menu_link_only_when_enabled(self):
+        it = fetch.Item("A", "https://x.test/2", "S", NOW.isoformat())
+        self.assertNotIn("career.html", build.render_page("T", [it], {}, {}, None, "none", NOW))
+        self.assertIn("career.html", build.render_page("T", [it], {}, {}, None, "none", NOW, career=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

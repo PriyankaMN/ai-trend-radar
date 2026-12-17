@@ -267,6 +267,37 @@ are.
 
 ---
 
+## Step 5b: The career radar (`career.py`)
+
+After the news page is written, `cli.py` calls `_career()`. It is wrapped in `try/except`, so a
+problem with job boards can never break the news page.
+
+1. **Fetch** (`fetch_jobs`). Each job board has its own small parser, because each answers in a
+   different shape: Hacker News gives a thread whose top-level comments are job posts, Remotive and
+   Himalayas give JSON with a `jobs` list, Remote OK gives a list whose first entry is a legal
+   notice, and We Work Remotely is plain RSS. Each parser turns a post into a `Post` (key, source,
+   date, text). `every_hours` in `feeds.toml` stops the app asking a board more often than it
+   allows; the time of the last ask is saved in `data/career.json`.
+2. **Reduce** (`SkillTagger.record`). Each post becomes a tiny record: its date, its source, the
+   names of the skills it mentions, and whether it mentions AI, remote work or your region. The
+   text itself is thrown away. Skills use the same keyword rules as topics (`compile_keywords`).
+3. **Remember** (`update_history`). Records are stored by post key, so a post seen again on the next
+   run isn't counted twice. Anything older than 70 days is dropped.
+4. **Compare** (`analyse`). Two windows: the last 30 days and the 30 days before. For each skill:
+   *what share of posts mention it* in each window, and the change in percentage points. If the
+   earlier window has fewer than `min_posts` posts, no change is shown, because a rise based on
+   ten posts means nothing.
+5. **Say it plainly** (`takeaway`). Simple rules turn the numbers into sentences: the top three, the
+   fastest riser and the biggest faller.
+6. **Draw** (`build.render_career`). Same CSS as the news page. Each skill is a `<details>` row with a
+   bar, its share and an arrow; opening it shows what it is and how to start, and links to
+   `index.html#q=...` so the news page opens already searched for that skill.
+
+Why shares and not counts? Job boards post different amounts each week. "40% of posts" can be
+compared month to month; "400 posts" can't.
+
+---
+
 ## Step 6: Running on a schedule (`.github/workflows/update.yml`)
 
 **GitHub Actions** reads this file and runs it on GitHub's computers:
@@ -296,7 +327,9 @@ things, that:
 - topics are tagged correctly (including the seven general topics),
 - the AI reply parser copes with code fences, and a failed AI call falls back cleanly,
 - outside text is escaped in the HTML,
-- the page has the interactive controls.
+- the page has the interactive controls,
+- each job board's answer is read correctly, the post text is never saved, rises and falls are
+  worked out right, a board isn't asked too often, and old records are dropped.
 
 Run them with:
 
@@ -318,3 +351,5 @@ Small changes that teach you the most:
    it to `normalise()` and `render_card()`. You've now changed all three layers: AI, data, page.
 4. **Break something on purpose.** Point a source at a wrong address and watch the run carry on
    and report it.
+5. **Track a skill you care about.** Add a `[[career.skills]]` block (say, "Prompt engineering")
+   and see where it lands on the career radar after the next run.

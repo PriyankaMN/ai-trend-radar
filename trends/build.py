@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
@@ -53,6 +54,22 @@ border-radius:999px;padding:3px 11px;cursor:pointer}.act:hover{border-color:var(
 .act[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
 .progress{height:6px;background:var(--line);border-radius:99px;overflow:hidden;flex:1;min-width:120px;max-width:220px}
 .progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.nav{display:flex;gap:6px;margin:0 0 14px}.nav a{color:var(--muted);text-decoration:none;font-weight:600;
+padding:4px 12px;border-radius:999px;border:1px solid transparent}.nav a:hover{color:var(--text)}
+.nav a[aria-current=page]{color:var(--accent);border-color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 18px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat b{display:block;font-size:1.6rem;line-height:1.2}.stat span{color:var(--muted);font-size:.85rem}
+.skill{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.skill summary{display:grid;grid-template-columns:minmax(140px,1.2fr) 2fr 4.5em 5.5em;gap:12px;
+align-items:center;padding:10px 14px;cursor:pointer;list-style:none}.skill summary::-webkit-details-marker{display:none}
+.skill .name{font-weight:600}.skill .meter{height:10px;background:var(--line);border-radius:99px;overflow:hidden}
+.skill .meter i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.skill .pct{text-align:right;font-variant-numeric:tabular-nums}.chg{text-align:right;font-size:.85rem;font-variant-numeric:tabular-nums}
+.up{color:var(--mod)}.down{color:var(--sec)}.flat{color:var(--muted)}
+.skill .more{padding:0 14px 12px;color:var(--text)}.skill .more p{margin:6px 0}
+.skill .more h4{margin:10px 0 2px;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+@media (max-width:560px){.skill summary{grid-template-columns:1fr 3.5em 4.5em}.skill .meter{grid-column:1/-1;order:5}}
 """
 
 JS = r"""
@@ -158,7 +175,7 @@ def render_card(item: Item, exp: dict, labels: dict[str, str], new: bool = False
 def render_page(title: str, items: list[Item], explanations: dict[str, dict],
                 labels: dict[str, str], digest: dict | None, provider: str,
                 generated: datetime | None = None, errors: list[str] | None = None,
-                region_label: str = "") -> str:
+                region_label: str = "", career: bool = False) -> str:
     generated = generated or datetime.now(timezone.utc)
     labels = {**labels, GENERAL: GENERAL_LABEL}
     present = [t for t in labels if any(t in i.topics for i in items)]
@@ -194,6 +211,7 @@ def render_page(title: str, items: list[Item], explanations: dict[str, dict],
 <meta name="description" content="The latest AI trends explained in plain words, with the opportunities they open and how to use them.">
 <style>{CSS}</style></head>
 <body data-generated="{escape(generated.isoformat())}"><header>
+{nav("index", career)}
 <p id="stale" class="stale" hidden>This page has not updated in over a day, so some news may be out of date.</p>
 <h1>{escape(title)}</h1>
 <p class="sub">The latest AI trends in plain words: what happened, what it opens up, and what you can do with it.
@@ -210,6 +228,107 @@ Updated {generated.strftime("%d %b %Y, %H:%M")} UTC · {len(items)} items</p>
 <footer>Explanations written by {escape(by)} from each source's headline and summary, so read the
 original before acting on it. Saved and read marks stay in your own browser only.{escape(err_note)} Data: <a href="trends.json">trends.json</a>.</footer>
 <script>{JS}</script></body></html>"""
+
+
+def nav(current: str, career: bool = True) -> str:
+    """Links between the two pages. Shown only when the career page is turned on."""
+    if not career:
+        return ""
+    links = [("index", "index.html", "AI news"), ("career", "career.html", "Career radar")]
+    return '<nav class="nav">' + "".join(
+        f'<a href="{href}"{" aria-current=\"page\"" if key == current else ""}>{label}</a>'
+        for key, href, label in links) + "</nav>"
+
+
+CAREER_JS = r"""
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const list=$('#skills'),rows=$$('.skill'),order=rows.slice(),chips=$$('.chip');
+function sortBy(k){const l=order.slice();const v=(r,d)=>{const x=parseFloat(r.dataset.chg);return isNaN(x)?d:x};
+if(k==='up')l.sort((a,b)=>v(b,-1e9)-v(a,-1e9));
+if(k==='down')l.sort((a,b)=>v(a,1e9)-v(b,1e9));
+for(const r of l)list.appendChild(r);chips.forEach(c=>c.setAttribute('aria-pressed',c.dataset.sort===k));
+history.replaceState(null,'',k==='top'?location.pathname:'#sort='+k)}
+chips.forEach(c=>c.addEventListener('click',()=>sortBy(c.dataset.sort)));
+$('#expand').addEventListener('click',e=>{const open=e.target.dataset.open!=='1';
+rows.forEach(d=>d.open=open);e.target.dataset.open=open?'1':'0';e.target.textContent=open?'Close all':'Open all'});
+const h=new URLSearchParams(location.hash.slice(1)).get('sort');sortBy(['up','down'].includes(h)?h:'top');
+"""
+
+
+def render_career(title: str, a: dict, skills: list[dict], news: dict[str, int],
+                  sources: list[dict], lines: list[str], generated: datetime | None = None,
+                  errors: list[str] | None = None, region_label: str = "") -> str:
+    generated = generated or datetime.now(timezone.utc)
+    info = {s["name"]: s for s in skills}
+    top = max((r["now"] for r in a["skills"]), default=0) or 1
+    rows = []
+    for r in a["skills"]:
+        s = info.get(r["name"], {})
+        if r["change"] is None:
+            chg, cls, data_chg = "–", "flat", ""
+        else:
+            arrow = "▲" if r["change"] > 0.5 else "▼" if r["change"] < -0.5 else "■"
+            cls = "up" if r["change"] > 0.5 else "down" if r["change"] < -0.5 else "flat"
+            chg, data_chg = f"{arrow} {r['change']:+.0f} pts", str(r["change"])
+        word = s.get("search") or (s.get("keywords") or [""])[0].rstrip("*")
+        n_news = news.get(r["name"], 0)
+        news_html = (f'<p><a href="index.html#{escape(urllib.parse.urlencode({"q": word}))}">'
+                     f'See {n_news} news stor{"y" if n_news == 1 else "ies"} about it this week</a></p>'
+                     if n_news else "")
+        before = "" if r["before"] is None else f' Before that: {r["before"]:.0f}%.'
+        rows.append(
+            f'<details class="skill" data-now="{r["now"]}" data-chg="{escape(data_chg)}">'
+            f'<summary><span class="name">{escape(r["name"])}</span>'
+            f'<span class="meter" aria-hidden="true"><i style="width:{100 * r["now"] / top:.0f}%"></i></span>'
+            f'<span class="pct">{r["now"]:.0f}%</span><span class="chg {cls}">{escape(chg)}</span></summary>'
+            f'<div class="more"><p>In {r["count"]} of {a["posts"]} job posts in the last {a["window_days"]} days.'
+            f'{escape(before)}</p>'
+            f'<h4>What it is</h4><p>{escape(s.get("what", ""))}</p>'
+            f'<h4>How to start</h4><p>{escape(s.get("start", ""))}</p>{news_html}</div></details>')
+    stats = [(f'{a["posts"]:,}', f'job posts read from the last {a["window_days"]} days'),
+             (f'{a["ai"]:.0f}%', "mention AI"), (f'{a["remote"]:.0f}%', "are remote")]
+    if region_label:
+        stats.append((f'{a["region"]:.0f}%', f"mention {region_label}"))
+    stats_html = "".join(f'<div class="stat"><b>{escape(v)}</b><span>{escape(k)}</span></div>' for v, k in stats)
+    lis = "".join(f"<li>{escape(x)}</li>" for x in lines)
+    credits = ", ".join(
+        f'<a href="{escape(s["home"])}" rel="noopener">{escape(s["name"])}</a>'
+        if safe_link(s.get("home")) else escape(s["name"]) for s in sources)
+    counts = ", ".join(f"{escape(k)} {v}" for k, v in sorted(a["by_source"].items(), key=lambda kv: -kv[1]))
+    err = (" Some job boards couldn't be read this time, so their numbers come from earlier updates."
+           if errors else "")
+    chips = "".join(f'<button class="chip" data-sort="{k}" aria-pressed="false">{v}</button>'
+                    for k, v in (("top", "Most asked"), ("up", "Rising"), ("down", "Falling")))
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Career radar · {escape(title)}</title>
+<meta name="description" content="Which skills job posts ask for most right now, and which are rising or falling.">
+<style>{CSS}</style></head>
+<body><header>
+{nav("career")}
+<h1>Career radar</h1>
+<p class="sub">Which skills job posts ask for most right now, and which are rising or falling.
+Updated {generated.strftime("%d %b %Y, %H:%M")} UTC</p>
+<div class="stats">{stats_html}</div>
+<section class="digest"><h2>What the numbers say</h2><ul>{lis}</ul></section>
+<div class="controls">{chips}<span class="bar" style="margin:0"><button type="button" id="expand">Open all</button></span></div>
+</header>
+<main id="skills">{"".join(rows)}</main>
+<footer>Each percentage is the share of job posts that mention the skill, counting each post once.
+Tap a skill to see what it is and how to start. Counted from public job posts on {credits}
+({counts}). These boards lean toward remote and tech jobs in the US and Europe, so treat the numbers as a
+direction, not a census. LinkedIn, Indeed and Naukri aren't included because their terms don't let apps
+read their job posts.{escape(err)}</footer>
+<script>{CAREER_JS}</script></body></html>"""
+
+
+def render_career_unavailable(title: str) -> str:
+    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
+            f'content="width=device-width,initial-scale=1"><title>Career radar · {escape(title)}</title>'
+            f'<style>{CSS}</style></head><body><header>{nav("career")}<h1>Career radar</h1>'
+            f'<p class="sub">The job numbers couldn\'t be counted this time. They should be back after '
+            f'the next update.</p></header></body></html>')
 
 
 def write_site(site_dir: Path, html_text: str, items: list[Item], explanations: dict[str, dict],

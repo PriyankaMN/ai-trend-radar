@@ -60,6 +60,7 @@ class Settings:
     topics: dict[str, dict] = field(default_factory=dict)
     ai_filter: list[str] = field(default_factory=list)
     region: dict = field(default_factory=dict)
+    career: dict = field(default_factory=dict)
 
 
 def load_settings(feeds_path: Path | None = None, provider: str | None = None) -> Settings:
@@ -99,4 +100,5 @@ def load_settings(feeds_path: Path | None = None, provider: str | None = None) -
         topics=cfg.get("topics", {}),
         ai_filter=cfg.get("ai_filter", {}).get("keywords", []),
         region=cfg.get("region", {}),
+        career=cfg.get("career", {}),
     )

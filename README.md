@@ -22,6 +22,18 @@ or newest, open a story for its opportunities and how to use it, **save stories 
 one story. Filters live in the address bar, so a filtered view can be shared too. Saved and read
 marks stay in the reader's own browser; nothing is sent anywhere.
 
+### Career radar
+
+A second page, **Career radar**, shows which skills job posts ask for most right now and which
+are rising or falling compared with the month before. It counts public job posts from Hacker
+News's monthly *Who is hiring?* threads, Remotive, Remote OK, Himalayas, We Work Remotely and
+Arbeitnow. Tap a skill to see what it is, how to start learning it, and this week's news about it.
+
+It's a count, not AI: each post is checked for each skill's keywords once. Only the date and the
+list of skills found are kept (in `data/career.json`, for about two months); the posts themselves
+are never stored or shown. LinkedIn, Indeed and Naukri aren't included because their terms don't
+allow apps to read their job posts.
+
 Anyone can open the hosted page. No sign-up, no tracking.
 
 ---
@@ -100,6 +112,8 @@ Everything you'd want to change lives in `feeds.toml`:
 - add or remove sources (any RSS/Atom feed, an arXiv search, a Hacker News search),
 - change topic keywords and weights,
 - change how many days and items to keep,
+- change the career radar's skills (name, keywords, what it is, how to start) and job sources
+  under `[career]`, or set `enabled = false` to turn that page off,
 - turn on the optional `[region]` section to rank news about one place higher (for example
   India or Asia) and give it its own tag.
 
@@ -122,7 +136,8 @@ trends/config.py           settings from feeds.toml and .env
 trends/fetch.py            RSS/Atom, arXiv and Hacker News readers
 trends/rank.py             topic tagging, de-duplication and ranking
 trends/explain.py          LLM providers, prompts, cache and fallback
-trends/build.py            the static page
+trends/career.py           job-post readers and skill counting for the career radar
+trends/build.py            the two static pages
 trends/cli.py              python -m trends run | build | serve
 tests/                     tests with sample feeds, no network needed
 .github/workflows/         the 6-hourly update and deploy

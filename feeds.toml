@@ -225,3 +225,175 @@ min_points = 80
 # kind = "arxiv"
 # query = 'cat:cs.AI OR cat:cs.CL'
 # max_results = 15
+
+# ---------------------------------------------------------------------------
+# Career radar: which skills job posts ask for, from Hacker News's monthly
+# "Ask HN: Who is hiring?" threads (public, free API). Shown on career.html.
+# Each skill: name, keywords (same rules as topics), what it is, how to start.
+# `search` is the word used when you press "See the news" (defaults to the first keyword).
+# ---------------------------------------------------------------------------
+[career]
+enabled = true
+window_days = 30      # compare the last 30 days with the 30 days before
+min_posts = 30        # below this many posts in a window, don't show a rise or fall
+
+# Where job posts come from. All of these openly offer their posts to apps for free.
+# LinkedIn, Indeed and Naukri are not here: their terms don't allow apps to read job posts.
+# Adzuna has a free key, but its terms don't allow counting its data without written consent.
+# every_hours stops a source being asked more often than it allows.
+
+[[career.sources]]
+name = "Hacker News: Who is hiring?"
+kind = "hn_hiring"
+home = "https://news.ycombinator.com/submitted?id=whoishiring"
+
+[[career.sources]]
+name = "Remotive"
+kind = "remotive"
+home = "https://remotive.com"
+every_hours = 5       # Remotive asks for at most 4 requests a day
+
+[[career.sources]]
+name = "Remote OK"
+kind = "remoteok"
+home = "https://remoteok.com"
+every_hours = 5
+
+[[career.sources]]
+name = "Himalayas"
+kind = "himalayas"
+home = "https://himalayas.app"
+pages = 5             # 20 jobs per page
+every_hours = 5
+
+[[career.sources]]
+name = "We Work Remotely"
+kind = "rss"
+url = "https://weworkremotely.com/categories/remote-programming-jobs.rss"
+home = "https://weworkremotely.com"
+every_hours = 5
+
+[[career.sources]]
+name = "Arbeitnow"
+kind = "arbeitnow"
+home = "https://www.arbeitnow.com"
+every_hours = 5
+
+[[career.skills]]
+name = "LLMs & generative AI"
+keywords = ["llm*", "genai", "generative ai", "large language model*", "gpt*", "openai", "anthropic", "claude", "gemini"]
+search = "LLM"
+what = "Building products on top of large language models, the AI behind chat assistants."
+start = "Build a small app that calls a model's API, for example one that summarises your notes."
+
+[[career.skills]]
+name = "AI agents"
+keywords = ["ai agent*", "agentic", "llm agent*", "multi-agent", "autonomous agent*"]
+search = "agent"
+what = "AI that takes several steps on its own, like searching, using tools and checking its work."
+start = "Give a model one tool (say, a calculator or web search) and let it decide when to use it."
+
+[[career.skills]]
+name = "RAG & vector search"
+keywords = ["rag", "retrieval-augmented", "retrieval augmented", "vector database*", "vector db*", "vector search", "embedding*", "pgvector", "pinecone", "weaviate", "qdrant", "milvus"]
+search = "RAG"
+what = "Letting an AI answer from your own documents by first finding the right passages."
+start = "Turn ten of your own documents into embeddings and ask questions about them."
+
+[[career.skills]]
+name = "Machine learning"
+keywords = ["machine learning", "deep learning", "ml engineer*", "mlops", "ml infra*", "pytorch", "tensorflow", "jax", "scikit-learn"]
+search = "model"
+what = "Training and running models that learn patterns from data."
+start = "Follow one PyTorch beginner tutorial end to end and change one thing to see what happens."
+
+[[career.skills]]
+name = "Fine-tuning & evals"
+keywords = ["fine-tun*", "finetun*", "rlhf", "lora", "evals", "llm eval*", "model eval*"]
+search = "fine-tun"
+what = "Adapting a model to a task, and measuring whether it actually got better."
+start = "Write 20 test questions with expected answers and score two models on them."
+
+[[career.skills]]
+name = "GPUs & inference"
+keywords = ["cuda", "gpu*", "triton", "inference optimi*", "vllm", "tensorrt", "model serving"]
+search = "GPU"
+what = "Making AI models run fast and cheap on chips like GPUs."
+start = "Run a small model with Ollama on your laptop and time how fast it answers."
+
+[[career.skills]]
+name = "AI safety & security"
+keywords = ["ai safety", "ai security", "prompt injection", "red team*", "red-team*", "trust and safety", "guardrail*"]
+search = "security"
+what = "Keeping AI systems from being tricked, misused or leaking data."
+start = "Read the OWASP Top 10 for LLM applications and try one attack on your own demo app."
+
+[[career.skills]]
+name = "Security (general)"
+keywords = ["appsec", "infosec", "security engineer*", "cybersecurity", "devsecops"]
+search = "security"
+what = "Protecting software and systems from attacks."
+start = "Do one beginner capture-the-flag challenge to see how attackers think."
+
+[[career.skills]]
+name = "Python"
+keywords = ["python", "django", "fastapi", "flask"]
+search = "Python"
+what = "The main programming language of AI and data work."
+start = "Automate one small chore of yours with a 30-line Python script."
+
+[[career.skills]]
+name = "TypeScript & React"
+keywords = ["typescript", "react", "next.js", "nextjs", "node.js", "nodejs"]
+search = "app"
+what = "The usual tools for building web apps, including AI-powered ones."
+start = "Build a one-page web app with a text box that sends what you type to an AI model."
+
+[[career.skills]]
+name = "Rust"
+keywords = ["rust"]
+search = "Rust"
+what = "A fast, safe programming language used more and more for AI tooling and infrastructure."
+start = "Work through the first chapters of the free Rust book and rewrite one small script in Rust."
+
+[[career.skills]]
+name = "Cloud"
+keywords = ["aws", "gcp", "azure", "google cloud"]
+search = "cloud"
+what = "Renting computers and services online instead of running your own."
+start = "Deploy one tiny app on a free tier of any cloud and then delete it."
+
+[[career.skills]]
+name = "Kubernetes & DevOps"
+keywords = ["kubernetes", "k8s", "docker", "terraform", "ci/cd"]
+search = "Kubernetes"
+what = "Packaging software and running it reliably on many machines."
+start = "Put one small app in a Docker container and run it on your laptop."
+
+[[career.skills]]
+name = "Data engineering"
+keywords = ["data engineer*", "data pipeline*", "spark", "airflow", "dbt", "snowflake", "kafka", "databricks"]
+search = "data"
+what = "Collecting, cleaning and moving data so people and AI can use it."
+start = "Build a script that downloads a public dataset every day and saves a clean copy."
+
+[[career.skills]]
+name = "SQL & databases"
+keywords = ["sql", "postgres*", "mysql", "clickhouse"]
+search = "database"
+what = "Storing and asking questions of data in tables."
+start = "Load a CSV you care about into SQLite and answer three questions with SQL."
+
+[[career.skills]]
+name = "Computer vision"
+keywords = ["computer vision", "image recognition", "opencv", "object detection"]
+search = "vision"
+what = "AI that understands images and video."
+start = "Use a ready-made model to count objects in photos from your phone."
+
+[[career.skills]]
+name = "Robotics"
+keywords = ["robotic*", "ros2", "humanoid*", "autonomous vehicle*", "self-driving"]
+search = "robot"
+what = "Machines that sense and act in the physical world, increasingly run by AI."
+start = "Try a robot simulator and make a simulated arm pick up a block."

@@ -10,7 +10,7 @@ import socketserver
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import build, explain, fetch, rank
+from . import build, career, explain, fetch, rank
 from .config import load_settings
 
 log = logging.getLogger("trends")
@@ -41,7 +41,41 @@ def cmd_run(args) -> int:
         log.error("No items: every source failed. Is this machine online?")
         return 1
     _save_json(s.data_dir / "items.json", {"errors": errors, "items": [i.to_dict() for i in items]})
-    return _build(s, items, errors)
+    code = _build(s, items, errors)
+    _career(s, items, fetch_jobs=True)
+    return code
+
+
+def _career(s, items, fetch_jobs: bool) -> None:
+    """Build site/career.html. A failure here never breaks the news page."""
+    cfg = s.career
+    if not cfg.get("enabled") or not cfg.get("skills"):
+        return
+    try:
+        now = datetime.now(timezone.utc)
+        path = s.data_dir / "career.json"
+        history = _load_json(path)
+        errors: list[str] = []
+        if fetch_jobs:
+            tagger = career.SkillTagger(cfg["skills"], s.ai_filter, s.region)
+            posts, errors, fetched = career.fetch_jobs(cfg.get("sources", []),
+                                                       history.get("fetched", {}), now)
+            history = career.update_history(history, posts, tagger, fetched, now)
+            _save_json(path, history)
+        a = career.analyse(history, cfg["skills"], now, int(cfg.get("window_days", 30)),
+                           int(cfg.get("min_posts", 30)))
+        page = build.render_career(s.title, a, cfg["skills"], career.news_counts(cfg["skills"], items),
+                                   cfg.get("sources", []), career.takeaway(a), now, errors,
+                                   s.region.get("label", ""), bool(s.career.get("enabled")))
+        s.site_dir.mkdir(parents=True, exist_ok=True)
+        (s.site_dir / "career.html").write_text(page, encoding="utf-8")
+        _save_json(s.site_dir / "career.json", {"generated": now.isoformat(), **a})
+        log.info("Wrote %s (%d job posts in window)", s.site_dir / "career.html", a["posts"])
+    except Exception:  # noqa: BLE001
+        log.exception("Career radar failed; the news page is unaffected")
+        out = s.site_dir / "career.html"
+        if not out.exists():  # keep the menu link working
+            out.write_text(build.render_career_unavailable(s.title), encoding="utf-8")
 
 
 def _build(s, items, errors) -> int:
@@ -53,7 +87,7 @@ def _build(s, items, errors) -> int:
     _save_json(cache_path, cache)
     now = datetime.now(timezone.utc)
     page = build.render_page(s.title, items, exps, labels, dig, s.provider, now, errors,
-                             s.region.get("label", ""))
+                             s.region.get("label", ""), bool(s.career.get("enabled")))
     out = build.write_site(s.site_dir, page, items, exps, dig, now)
     log.info("Wrote %s", out)
     return 0
@@ -67,7 +101,9 @@ def cmd_build(args) -> int:
     if not items:
         log.error("No saved items. Run `python -m trends run` first.")
         return 1
-    return _build(s, items, saved.get("errors", []))
+    code = _build(s, items, saved.get("errors", []))
+    _career(s, items, fetch_jobs=False)
+    return code
 
 
 def cmd_serve(args) -> int:
