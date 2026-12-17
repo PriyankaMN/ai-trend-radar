@@ -246,7 +246,19 @@ def analyse(history: dict, skills: list[dict], now: datetime, window_days: int =
     mid = (now - timedelta(days=window_days)).date().isoformat()
     start = (now - timedelta(days=2 * window_days)).date().isoformat()
     cur, prev = _window(records, mid, end), _window(records, start, mid)
-    has_prev = len(prev) >= min_posts
+    # Compare like with like: a rise or fall uses only the job boards that have posts in both
+    # windows. Otherwise a board added this month (with different kinds of jobs) looks like a trend.
+    def per_source(rows):
+        out: dict[str, int] = {}
+        for r in rows:
+            out[r.get("src", "?")] = out.get(r.get("src", "?"), 0) + 1
+        return out
+    n_cur, n_prev = per_source(cur), per_source(prev)
+    floor = max(1, min_posts // 3)
+    common = {s for s in n_cur if n_cur[s] >= floor and n_prev.get(s, 0) >= floor}
+    cur_c = [r for r in cur if r.get("src") in common]
+    prev_c = [r for r in prev if r.get("src") in common]
+    has_prev = len(prev_c) >= min_posts and len(cur_c) >= min_posts
 
     def share(rows, test) -> float:
         return 100.0 * sum(1 for r in rows if test(r)) / len(rows) if rows else 0.0
@@ -255,22 +267,22 @@ def analyse(history: dict, skills: list[dict], now: datetime, window_days: int =
     for s in skills:
         name = s["name"]
         now_pct = share(cur, lambda r: name in r.get("s", []))
-        before = share(prev, lambda r: name in r.get("s", [])) if has_prev else None
+        before = share(prev_c, lambda r: name in r.get("s", [])) if has_prev else None
+        same = share(cur_c, lambda r: name in r.get("s", [])) if has_prev else None
         rows.append({"name": name, "now": round(now_pct, 1),
                      "before": None if before is None else round(before, 1),
-                     "change": None if before is None else round(now_pct - before, 1),
+                     "same": None if same is None else round(same, 1),
+                     "change": None if before is None else round(same - before, 1),
                      "count": sum(1 for r in cur if name in r.get("s", []))})
     rows.sort(key=lambda r: (-r["now"], r["name"]))
-    by_source: dict[str, int] = {}
-    for r in cur:
-        by_source[r.get("src", "?")] = by_source.get(r.get("src", "?"), 0) + 1
     return {
         "posts": len(cur), "posts_before": len(prev), "has_before": has_prev,
+        "compared": sorted(common) if has_prev else [],
         "window_days": window_days,
         "ai": round(share(cur, lambda r: r.get("ai")), 0),
         "remote": round(share(cur, lambda r: r.get("remote")), 0),
         "region": round(share(cur, lambda r: r.get("region")), 0),
-        "skills": rows, "by_source": by_source,
+        "skills": rows, "by_source": n_cur,
         "enough": len(cur) >= min_posts,
     }
 
@@ -293,6 +305,9 @@ def takeaway(a: dict) -> list[str]:
         lines.append(f"Falling most: {down['name']}, down {abs(down['change']):.0f} points.")
     if not moved:
         lines.append("Rises and falls will show once the radar has a second month of posts.")
+    elif len(a["compared"]) == 1:
+        lines.append(f"Rises and falls compare {a['compared'][0]} with itself for now; "
+                     "the other boards join in once they have a month of history.")
     lines.append(f"{a['ai']:.0f}% of posts mention AI at all.")
     return lines
 

@@ -275,7 +275,9 @@ def render_career(title: str, a: dict, skills: list[dict], news: dict[str, int],
         news_html = (f'<p><a href="index.html#{escape(urllib.parse.urlencode({"q": word}))}">'
                      f'See {n_news} news stor{"y" if n_news == 1 else "ies"} about it this week</a></p>'
                      if n_news else "")
-        before = "" if r["before"] is None else f' Before that: {r["before"]:.0f}%.'
+        before = ("" if r["before"] is None else
+                  f' On the boards that can be compared month to month, it went from {r["before"]:.0f}% '
+                  f'in the {a["window_days"]} days before to {r["same"]:.0f}% now.')
         rows.append(
             f'<details class="skill" data-now="{r["now"]}" data-chg="{escape(data_chg)}">'
             f'<summary><span class="name">{escape(r["name"])}</span>'
@@ -316,6 +318,7 @@ Updated {generated.strftime("%d %b %Y, %H:%M")} UTC</p>
 </header>
 <main id="skills">{"".join(rows)}</main>
 <footer>Each percentage is the share of job posts that mention the skill, counting each post once.
+Rises and falls compare only job boards that have posts in both months, so a new board can't fake a trend.
 Tap a skill to see what it is and how to start. Counted from public job posts on {credits}
 ({counts}). These boards lean toward remote and tech jobs in the US and Europe, so treat the numbers as a
 direction, not a census. LinkedIn, Indeed and Naukri aren't included because their terms don't let apps

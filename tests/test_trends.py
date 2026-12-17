@@ -320,9 +320,13 @@ class CareerTests(unittest.TestCase):
         self.assertEqual(a["posts"], 6)
         self.assertEqual(a["posts_before"], 2)
         self.assertEqual(rows["Data"]["count"], 1)
-        self.assertAlmostEqual(rows["Data"]["change"], round(100 / 6 - 50, 1))
+        # Rises and falls compare only boards seen in both windows (here just HN): 1 of 2 -> 0 of 2.
+        self.assertEqual(a["compared"], ["HN"])
+        self.assertEqual(rows["Data"]["change"], -50.0)
+        self.assertEqual(rows["Python"]["now"], round(200 / 6, 1))  # the share itself uses every board
         self.assertEqual(a["region"], round(200 / 6))
         self.assertTrue(any("Rising fastest" in x for x in career.takeaway(a)))
+        self.assertTrue(any("compare HN with itself" in x for x in career.takeaway(a)))
 
     def test_throttle_and_pruning(self):
         recent = {"Remotive": (NOW - timedelta(hours=2)).isoformat()}
