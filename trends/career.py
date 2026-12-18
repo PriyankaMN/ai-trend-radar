@@ -224,15 +224,33 @@ NOT_CITIES = re.compile(r"^(?:remote|anywhere|hybrid|global|worldwide|multiple l
                         r"onsite|on-site|united states|usa|us|jpn|gbr|u\.s\.|uk|united kingdom|canada|india|ind|europe|emea|"
                         r"apac|amer|americas|latam|north america|germany|france|ireland|japan|australia|"
                         r"netherlands|spain|brazil|mexico|israel|poland|sweden|switzerland|korea|south korea|"
-                        r"china|taiwan|uae|distributed|n/?a|portugal|italy|argentina|colombia|chile|new zealand)$", re.IGNORECASE)
+                        r"china|taiwan|uae|distributed|n/?a|portugal|italy|argentina|colombia|chile|new zealand|any|globally|national|"
+                        r"us - national|central|east|west|north|south|northeast|northwest|southeast|southwest|midwest|"
+                        r"middle east|united arab emirates|south africa|vietnam|belgium|romania|austria|denmark|norway|"
+                        r"finland|singapore - remote|philippines|indonesia|malaysia|thailand|egypt|nigeria|kenya|turkey|"
+                        r"saudi arabia|czech republic|czechia|hungary|greece|ukraine|scotland|england|wales|"
+                        r"alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|"
+                        r"hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|"
+                        r"michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|"
+                        r"new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|"
+                        r"south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|"
+                        r"wyoming|ontario|quebec|british columbia|alberta|manitoba|queensland|new south wales|victoria|"
+                        r"baden-württemberg|bavaria|karnataka|maharashtra|tamil nadu|telangana|haryana|uttar pradesh|"
+                        r"kerala|gujarat|west bengal)$", re.IGNORECASE)
 
 
 def job_cities(location: str) -> list[str]:
     """The cities a job's location names, written one way ("Bangalore" and "Bengaluru" both become Bengaluru)."""
     out = []
     location = re.sub(r"\bN/A\b", "", location or "", flags=re.I)
-    for part in re.split(r"\s*(?:;|\||/|•| or |\n)\s*", location):
+    location = re.sub(r"\s*-\s*update location\b", "", location, flags=re.I)
+    for part in re.split(r"\s*(?:;|\||/|•|\bor\b|\n)\s*", location, flags=re.I):
         part = re.sub(r"^[A-Z]{2}-[A-Z]{2}-", "", part.split(":")[0].strip())  # "US-CA-Menlo Park"
+        # "DE-Berlin-Das Center", "IRL - Dublin", "Canada-Toronto", "Fins Only-AU-Sydney": country code first
+        m = re.match(r"^(?:.*?-\s*)?(?:[A-Z]{2,3}|Canada|India|Germany|France|Japan|Australia)\s*-\s*(.+)$", part)
+        if m:
+            part = re.sub(r"-(?:MSO|HQ|Office|Das Center)$", "", m.group(1)).strip()
+        part = re.sub(r"\s+Municipality$", "", part)
         part = re.sub(r"\(.*?\)|\b(?:remote(?:-friendly|-first)?|hybrid|on-?site|in[- ]office)\b\s*[-–:,]?", " ",
                       part, flags=re.I)
         city = re.sub(r"\s+", " ", part.split(",")[0]).strip(" -–:.")
