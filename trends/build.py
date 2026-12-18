@@ -491,7 +491,7 @@ def render_jobs(title: str, companies: list[dict], n_jobs: int, generated: datet
 the company's own page, where you apply. Pay is shown only when the post states it, and experience is an
 estimate read from lines like "5+ years". Only the title, company, location, team, pay and experience are
 kept, never the full post. Saved jobs stay in this browser only.{escape(err)}</footer>
-<script>{JOBS_JS}</script></body></html>"""
+<script>{JOBS_JS.replace("fetch('jobs.json')", f"fetch('jobs.json?v={int(generated.timestamp())}')")}</script></body></html>"""
 
 
 def render_career_unavailable(title: str) -> str:

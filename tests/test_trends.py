@@ -431,6 +431,7 @@ class CareerTests(unittest.TestCase):
         self.assertEqual(career.company_page({"ashby": "gamma"}), "https://jobs.ashbyhq.com/gamma")
         page = build.render_jobs("T", [{"name": "Gamma", "ashby": "gamma"}], 2)
         self.assertIn('id="colist"', page)
+        self.assertIn("fetch('jobs.json?v=", page)  # a new list isn't hidden behind the browser's cache
         self.assertIn('href="https://jobs.ashbyhq.com/gamma"', page)
 
     def test_job_cards(self):
