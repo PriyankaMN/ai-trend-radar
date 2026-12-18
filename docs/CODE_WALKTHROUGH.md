@@ -305,6 +305,20 @@ compared month to month; "400 posts" can't.
 
 ---
 
+
+### The Jobs page
+
+Company posts also carry a small `job` card (`_job` in `career.py`): title, company, location, team,
+the apply link (kept only if it starts with `https://`), pay and years. `extract_pay` looks for the
+first range with a currency, like `$180,000—$250,000` or `₹18,00,000 - ₹30,00,000`, and skips tiny
+numbers such as "$5 - $10 credits". Lever sometimes gives pay as a field (`salaryRange`), which wins.
+`extract_years` finds "5+ years" only when words like "experience" follow, so "12 years old" doesn't
+count. `job_cards` adds the skills and sorts newest first; `merge_jobs` keeps the last known jobs of a
+company whose page couldn't be read. `cli.py` writes `site/jobs.json` and `build.render_jobs` writes a
+light `jobs.html` whose script loads that file and does the filtering, searching and saving in the
+browser (`JOBS_JS`). Filters live in the address (`#skill=Python&where=india`), so a filtered list can
+be shared, and each career radar skill links to `jobs.html#skill=...`.
+
 ## Step 6: Running on a schedule (`.github/workflows/update.yml`)
 
 **GitHub Actions** reads this file and runs it on GitHub's computers:

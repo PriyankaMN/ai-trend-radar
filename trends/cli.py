@@ -25,13 +25,16 @@ def _load_json(path: Path) -> dict:
     return {}
 
 
-def _save_json(path: Path, data) -> None:
+def _save_json(path: Path, data, compact: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    text = (json.dumps(data, separators=(",", ":"), ensure_ascii=False) if compact
+            else json.dumps(data, indent=2, ensure_ascii=False))
+    path.write_text(text, encoding="utf-8")
 
 
 def cmd_run(args) -> int:
     s = load_settings(provider=args.provider)
+    build.set_local_time(s.local_timezone, s.local_timezone_label)
     log.info("Provider: %s %s", s.provider, s.model)
     raw, errors = fetch.fetch_all(s.sources, s.days)
     tagger = rank.Tagger(s.topics, s.ai_filter, s.region)
@@ -56,12 +59,21 @@ def _career(s, items, fetch_jobs: bool) -> None:
         path = s.data_dir / "career.json"
         history = _load_json(path)
         errors: list[str] = []
+        jobs_path = s.data_dir / "jobs.json"
+        jobs = _load_json(jobs_path).get("jobs", [])
+        companies = [src for src in cfg.get("sources", []) if src.get("kind") == "companies"]
         if fetch_jobs:
             tagger = career.SkillTagger(cfg["skills"], s.ai_filter, s.region)
             posts, errors, fetched = career.fetch_jobs(cfg.get("sources", []),
                                                        history.get("fetched", {}), now)
             history = career.update_history(history, posts, tagger, fetched, now)
             _save_json(path, history)
+            if any(src["name"] in fetched for src in companies):
+                # Today's open jobs replace the old list, so filled jobs drop off.
+                failed = {c.get("name") for src in companies for c in src.get("companies", [])
+                          if any(e.startswith(f"{src['name']}: {c.get('name')}:") for e in errors)}
+                jobs = career.merge_jobs(career.job_cards(posts, tagger), jobs, failed)
+                _save_json(jobs_path, {"updated": now.isoformat(), "jobs": jobs}, compact=True)
         cap = max((int(src.get("max_per_company", 0)) for src in cfg.get("sources", [])
                    if src.get("kind") == "companies"), default=0)
         a = career.analyse(history, cfg["skills"], now, int(cfg.get("window_days", 30)),
@@ -69,9 +81,14 @@ def _career(s, items, fetch_jobs: bool) -> None:
                            {src["name"] for src in cfg.get("sources", []) if src.get("kind") == "hn_hiring"})
         page = build.render_career(s.title, a, cfg["skills"], career.news_counts(cfg["skills"], items),
                                    cfg.get("sources", []), career.takeaway(a), now, errors,
-                                   s.region.get("label", ""))
+                                   s.region.get("label", ""), career.skill_job_counts(jobs))
         s.site_dir.mkdir(parents=True, exist_ok=True)
         (s.site_dir / "career.html").write_text(page, encoding="utf-8")
+        company_list = [c for src in companies for c in src.get("companies", [])]
+        company_errors = [e for e in errors if any(e.startswith(src["name"]) for src in companies)]
+        (s.site_dir / "jobs.html").write_text(
+            build.render_jobs(s.title, company_list, len(jobs), now, company_errors), encoding="utf-8")
+        _save_json(s.site_dir / "jobs.json", {"generated": now.isoformat(), "jobs": jobs}, compact=True)
         _save_json(s.site_dir / "career.json", {"generated": now.isoformat(), **a})
         log.info("Wrote %s (%d job posts in window)", s.site_dir / "career.html", a["posts"])
     except Exception:  # noqa: BLE001
@@ -99,6 +116,7 @@ def _build(s, items, errors) -> int:
 def cmd_build(args) -> int:
     """Rebuild the page from data/items.json without fetching again."""
     s = load_settings(provider=args.provider)
+    build.set_local_time(s.local_timezone, s.local_timezone_label)
     saved = _load_json(s.data_dir / "items.json")
     items = [fetch.Item.from_dict(d) for d in saved.get("items", [])]
     if not items:

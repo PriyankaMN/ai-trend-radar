@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import urllib.parse
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from html import escape
 from pathlib import Path
 
@@ -131,6 +132,25 @@ st.textContent+=' Last update: '+new Date(gen).toLocaleString()+'.'}
 """
 
 
+# Times are shown in UTC and in one local time zone (feeds.toml: local_timezone, local_timezone_label).
+LOCAL_TZ: tuple[ZoneInfo, str] | None = (ZoneInfo("Asia/Kolkata"), "IST")
+
+
+def set_local_time(name: str | None, label: str | None) -> None:
+    global LOCAL_TZ
+    LOCAL_TZ = (ZoneInfo(name), label or name) if name else None
+
+
+def when_text(t: datetime) -> str:
+    """e.g. "18 Dec 2026, 09:20 UTC (2:50 PM IST)"."""
+    t = t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    out = t.astimezone(timezone.utc).strftime("%d %b %Y, %H:%M") + " UTC"
+    if LOCAL_TZ:
+        lt = t.astimezone(LOCAL_TZ[0])
+        out += f" ({lt.strftime('%I:%M %p').lstrip('0')} {LOCAL_TZ[1]})"
+    return out
+
+
 def _date(iso: str) -> str:
     return datetime.fromisoformat(iso).strftime("%d %b %Y")
 
@@ -216,7 +236,7 @@ def render_page(title: str, items: list[Item], explanations: dict[str, dict],
 <p id="stale" class="stale" hidden>This page has not updated in over a day, so some news may be out of date.</p>
 <h1>{escape(title)}</h1>
 <p class="sub">The latest AI trends in plain words: what happened, what it opens up, and what you can do with it.
-Updated {generated.strftime("%d %b %Y, %H:%M")} UTC · {len(items)} items</p>
+Updated {escape(when_text(generated))} · {len(items)} items</p>
 {digest_html}
 <div class="controls">{"".join(chips)}<input id="q" type="search" placeholder="Search trends (press /)" aria-label="Search trends"></div>
 <div class="bar"><label>Sort <select id="sort" aria-label="Sort stories"><option value="top">Top picks</option>
@@ -231,11 +251,13 @@ original before acting on it. Saved and read marks stay in your own browser only
 <script>{JS}</script></body></html>"""
 
 
-def nav(current: str, career: bool = True) -> str:
-    """Links between the two pages. Shown only when the career page is turned on."""
+def nav(current: str, career: bool = True, jobs: bool = True) -> str:
+    """Links between the pages. Shown only when the career page is turned on."""
     if not career:
         return ""
     links = [("index", "index.html", "AI news"), ("career", "career.html", "Career radar")]
+    if jobs:
+        links.append(("jobs", "jobs.html", "Jobs"))
     return '<nav class="nav">' + "".join(
         f'<a href="{href}"{" aria-current=\"page\"" if key == current else ""}>{label}</a>'
         for key, href, label in links) + "</nav>"
@@ -258,7 +280,8 @@ const h=new URLSearchParams(location.hash.slice(1)).get('sort');sortBy(['up','do
 
 def render_career(title: str, a: dict, skills: list[dict], news: dict[str, int],
                   sources: list[dict], lines: list[str], generated: datetime | None = None,
-                  errors: list[str] | None = None, region_label: str = "") -> str:
+                  errors: list[str] | None = None, region_label: str = "",
+                  job_counts: dict[str, int] | None = None) -> str:
     generated = generated or datetime.now(timezone.utc)
     info = {s["name"]: s for s in skills}
     top = max((r["now"] for r in a["skills"]), default=0) or 1
@@ -276,6 +299,10 @@ def render_career(title: str, a: dict, skills: list[dict], news: dict[str, int],
         news_html = (f'<p><a href="index.html#{escape(urllib.parse.urlencode({"q": word}))}">'
                      f'See {n_news} news stor{"y" if n_news == 1 else "ies"} about it this week</a></p>'
                      if n_news else "")
+        n_jobs = (job_counts or {}).get(r["name"], 0)
+        if n_jobs:
+            news_html += (f'<p><a href="jobs.html#{escape(urllib.parse.urlencode({"skill": r["name"]}))}">'
+                          f'See {n_jobs} open job{"" if n_jobs == 1 else "s"} asking for it</a></p>')
         before = ("" if r["before"] is None else
                   f' On the boards that can be compared month to month, it went from {r["before"]:.0f}% '
                   f'in the {a["window_days"]} days before to {r["same"]:.0f}% now.')
@@ -320,7 +347,7 @@ def render_career(title: str, a: dict, skills: list[dict], news: dict[str, int],
 {nav("career")}
 <h1>Career radar</h1>
 <p class="sub">Which skills job posts ask for most right now, and which are rising or falling.
-Updated {generated.strftime("%d %b %Y, %H:%M")} UTC</p>
+Updated {escape(when_text(generated))}</p>
 <div class="stats">{stats_html}</div>
 <section class="digest"><h2>What the numbers say</h2><ul>{lis}</ul></section>
 <div class="controls">{chips}<span class="bar" style="margin:0"><button type="button" id="expand">Open all</button></span></div>
@@ -334,6 +361,115 @@ Tap a skill to see what it is and how to start. Counted from public job posts on
 direction, not a census. LinkedIn, Indeed and Naukri aren't included because their terms don't let apps
 read their job posts.{escape(err)}</footer>
 <script>{CAREER_JS}</script></body></html>"""
+
+
+JOBS_CSS = """
+.job{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:10px}
+.job h3{margin:0 0 2px;font-size:1.05rem;line-height:1.35}.job h3 a{color:inherit;text-decoration:none}
+.job h3 a:hover{text-decoration:underline}.job .co{font-weight:600}.job .facts{display:flex;flex-wrap:wrap;
+gap:4px 14px;color:var(--muted);font-size:.88rem;margin:4px 0}.job .facts b{color:var(--text);font-weight:600}
+.job .sk{margin-top:6px}.job .row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px}
+.filters select{font:inherit;font-size:.9rem;color:var(--text);background:var(--card);border:1px solid var(--line);
+border-radius:8px;padding:5px 8px}.filters label{display:inline-flex;gap:6px;align-items:center;font-size:.9rem;
+color:var(--muted);cursor:pointer}#count{color:var(--muted);font-size:.9rem;margin:0 0 10px}
+#more{display:block;margin:10px auto 20px}
+"""
+
+JOBS_JS = r"""
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const INDIA=/india|bengaluru|bangalore|mumbai|pune|hyderabad|gurugram|gurgaon|delhi|noida|chennai|kolkata|ahmedabad/i;
+const KEY='radar-saved-jobs';let saved=new Set();try{saved=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch(e){}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify([...saved]))}catch(e){}};
+let JOBS=[],shown=100;const WEEK=Date.now()-7*864e5;
+const st={q:'',skill:'',where:'',exp:'',pay:false,fresh:false,saved:false};
+function readHash(){const h=new URLSearchParams(location.hash.slice(1));
+for(const k of Object.keys(st)){if(!h.has(k))continue;st[k]=typeof st[k]==='boolean'?h.get(k)==='1':h.get(k)}}
+function writeHash(){const h=new URLSearchParams();for(const[k,v]of Object.entries(st)){if(v===true)h.set(k,'1');else if(v)h.set(k,v)}
+history.replaceState(null,'',h.toString()?'#'+h:location.pathname)}
+function expOk(y){if(!st.exp)return true;if(y==null)return false;
+return st.exp==='0-2'?y<=2:st.exp==='3-5'?y>=3&&y<=5:y>=6}
+function match(j){if(st.skill&&!j.skills.includes(st.skill))return false;
+if(st.where==='india'&&!INDIA.test(j.location))return false;if(st.where==='remote'&&!j.remote)return false;
+if(st.pay&&!j.pay)return false;if(st.fresh&&new Date(j.posted).getTime()<WEEK)return false;
+if(st.saved&&!saved.has(j.id))return false;if(!expOk(j.years))return false;
+if(st.q){const t=(j.title+' '+j.company+' '+j.location+' '+j.team).toLowerCase();
+if(!st.q.toLowerCase().split(/\s+/).every(w=>t.includes(w)))return false}return true}
+function el(tag,attrs={},text){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);
+if(text!=null)e.textContent=text;return e}
+function card(j){const d=el('article',{class:'job'});const row=el('div',{class:'row'});const left=el('div');
+const h=el('h3');if(/^https:\/\//.test(j.url)){const a=el('a',{href:j.url,rel:'noopener',target:'_blank'},j.title);h.append(a)}else h.textContent=j.title;
+left.append(h);const co=el('div');co.append(el('span',{class:'co'},j.company));if(j.team)co.append(document.createTextNode(' · '+j.team));left.append(co);
+const f=el('div',{class:'facts'});const add=(label,val)=>{if(!val)return;const s=el('span');s.append(document.createTextNode(label+' '));s.append(el('b',{},val));f.append(s)};
+add('Where',j.location||(j.remote?'Remote':''));add('Pay',j.pay);add('Experience',j.years!=null?j.years+'+ years (estimate)':'');
+add('Posted',new Date(j.posted+'T00:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'}));left.append(f);
+if(j.skills.length){const sk=el('div',{class:'sk'});if(new Date(j.posted).getTime()>=WEEK)sk.append(el('span',{class:'tag new'},'New this week'));
+j.skills.slice(0,5).forEach(n=>sk.append(el('span',{class:'tag'},n)));left.append(sk)}
+else if(new Date(j.posted).getTime()>=WEEK){const sk=el('div',{class:'sk'});sk.append(el('span',{class:'tag new'},'New this week'));left.append(sk)}
+const b=el('button',{class:'act',type:'button','aria-pressed':String(saved.has(j.id)),title:'Save this job'},saved.has(j.id)?'★ Saved':'☆ Save');
+b.onclick=()=>{saved.has(j.id)?saved.delete(j.id):saved.add(j.id);store();b.setAttribute('aria-pressed',String(saved.has(j.id)));b.textContent=saved.has(j.id)?'★ Saved':'☆ Save'};
+row.append(left,b);d.append(row);return d}
+function render(){writeHash();const list=$('#jobs');list.textContent='';const m=JOBS.filter(match);
+$('#count').textContent=m.length.toLocaleString()+' of '+JOBS.length.toLocaleString()+' open jobs';
+m.slice(0,shown).forEach(j=>list.append(card(j)));if(!m.length)list.append(el('p',{class:'empty'},'No jobs match these filters.'));
+$('#more').hidden=m.length<=shown}
+function bind(){$('#q').value=st.q;$('#skill').value=st.skill;$('#where').value=st.where;$('#exp').value=st.exp;
+$('#pay').checked=st.pay;$('#fresh').checked=st.fresh;$('#saved').checked=st.saved;
+$('#q').oninput=e=>{st.q=e.target.value;shown=100;render()};
+for(const k of['skill','where','exp'])$('#'+k).onchange=e=>{st[k]=e.target.value;shown=100;render()};
+for(const k of['pay','fresh','saved'])$('#'+k).onchange=e=>{st[k]=e.target.checked;shown=100;render()};
+$('#more').onclick=()=>{shown+=100;render()}}
+readHash();bind();
+fetch('jobs.json').then(r=>r.json()).then(d=>{JOBS=d.jobs||[];
+const names=[...new Set(JOBS.flatMap(j=>j.skills))].sort();const sel=$('#skill');
+names.forEach(n=>sel.append(el('option',{value:n},n)));sel.value=st.skill;render()})
+.catch(()=>{$('#count').textContent='The job list could not be loaded. Try again after the next update.'});
+window.addEventListener('hashchange',()=>{readHash();bind();render()});
+"""
+
+
+def render_jobs(title: str, companies: list[dict], n_jobs: int, generated: datetime | None = None,
+                errors: list[str] | None = None) -> str:
+    """The Jobs page. The jobs themselves load from jobs.json so the page stays light."""
+    generated = generated or datetime.now(timezone.utc)
+    names = ", ".join(
+        f'<a href="{escape(company_page(c))}" rel="noopener">{escape(c.get("name", "?"))}</a>'
+        if safe_link(company_page(c)) else escape(c.get("name", "?")) for c in companies)
+    err = (" Some companies' pages couldn't be read this time, so their jobs come from the last update."
+           if errors else "")
+    intro = (f"{n_jobs:,} open jobs from {len(companies)} "
+             f"{'company' + chr(39) + 's' if len(companies) == 1 else 'companies' + chr(39)} own careers pages. "
+             "Tap a job to apply on the company's site." if companies else
+             "No company careers pages are set up yet. Add some under [career] in feeds.toml.")
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jobs · {escape(title)}</title>
+<meta name="description" content="Open jobs from company careers pages, with pay and experience where the post states them.">
+<style>{CSS}{JOBS_CSS}</style></head>
+<body><header>
+{nav("jobs")}
+<h1>Jobs</h1>
+<p class="sub">{escape(intro)} Updated {escape(when_text(generated))}</p>
+<div class="filters">
+<input type="search" id="q" placeholder="Search title, company or city" aria-label="Search jobs">
+<select id="skill" aria-label="Skill"><option value="">Any skill</option></select>
+<select id="where" aria-label="Where"><option value="">Anywhere</option><option value="india">India</option><option value="remote">Remote</option></select>
+<select id="exp" aria-label="Experience"><option value="">Any experience</option><option value="0-2">Up to 2 years</option>
+<option value="3-5">3 to 5 years</option><option value="6+">6+ years</option></select>
+<label><input type="checkbox" id="pay"> Shows pay</label>
+<label><input type="checkbox" id="fresh"> New this week</label>
+<label><input type="checkbox" id="saved"> Saved</label>
+</div>
+<p id="count">Loading jobs…</p>
+</header>
+<main id="jobs"></main>
+<div style="max-width:960px;margin:0 auto"><button type="button" id="more" class="act" hidden>Show more</button></div>
+<footer>Jobs come from the open job feeds of these companies' careers pages: {names}. Each job links to
+the company's own page, where you apply. Pay is shown only when the post states it, and experience is an
+estimate read from lines like "5+ years". Only the title, company, location, team, pay and experience are
+kept, never the full post. Saved jobs stay in this browser only.{escape(err)}</footer>
+<script>{JOBS_JS}</script></body></html>"""
 
 
 def render_career_unavailable(title: str) -> str:

@@ -6,6 +6,8 @@ title = "AI Trend Radar"
 days = 7               # only keep items from the last N days
 max_items = 40         # items shown on the page
 per_source_cap = 6     # so one busy feed can't crowd out the rest
+local_timezone = "Asia/Kolkata"   # times are shown in UTC and in this time zone
+local_timezone_label = "IST"       # set local_timezone = "" to show UTC only
 
 # ---------------------------------------------------------------------------
 # Topics. A keyword ending in * matches any word that starts with it

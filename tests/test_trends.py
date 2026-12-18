@@ -223,6 +223,10 @@ class BuildTests(unittest.TestCase):
             self.assertGreaterEqual(len(data["items"]), 4)
             self.assertIn("What the numbers say", Path(tmp, "site", "career.html").read_text())
             self.assertIn('href="career.html"', html)
+            self.assertIn('href="jobs.html"', html)
+            self.assertIn("<h1>Jobs</h1>", Path(tmp, "site", "jobs.html").read_text())
+            self.assertIn("jobs", json.loads(Path(tmp, "site", "jobs.json").read_text()))
+            self.assertIn(" UTC (", html)  # local time shown next to UTC
 
 
 
@@ -405,6 +409,52 @@ class CareerTests(unittest.TestCase):
         page = build.render_career("T", a, SKILLS, {}, src, career.takeaway(a), NOW, [], "")
         self.assertIn('href="https://job-boards.greenhouse.io/acme"', page)
         self.assertIn('href="https://jobs.lever.co/beta"', page)
+
+    def test_job_cards(self):
+        ts = NOW - timedelta(days=2)
+        gh = json.dumps({"jobs": [{"id": 7, "title": "AI Engineer", "first_published": ts.isoformat(),
+            "absolute_url": "https://acme.test/jobs/7", "location": {"name": "Bengaluru, India"},
+            "departments": [{"name": "Research"}],
+            "content": "&lt;p&gt;5+ years of experience with LLMs. Pay: $150,000 - $200,000 USD&lt;/p&gt;"}]}).encode()
+        lv = json.dumps([{"id": "z", "text": "Data Analyst", "createdAt": int(ts.timestamp() * 1000),
+            "hostedUrl": "javascript:alert(1)", "categories": {"location": "Remote", "team": "Data"},
+            "workplaceType": "remote", "descriptionPlain": "SQL. 2 years of professional experience.",
+            "salaryRange": {"min": 1800000, "max": 2400000, "currency": "INR", "interval": "per-year-salary"}}]).encode()
+        posts = career.parse_greenhouse(gh, "C", "acme", "Acme") + career.parse_lever(lv, "C", "beta", "Beta")
+        cards = career.job_cards(posts, career.SkillTagger(SKILLS, ["llm*"]))
+        a, b = (next(c for c in cards if c["company"] == n) for n in ("Acme", "Beta"))
+        self.assertEqual((a["company"], a["title"], a["team"], a["url"]),
+                         ("Acme", "AI Engineer", "Research", "https://acme.test/jobs/7"))
+        self.assertEqual((a["pay"], a["years"]), ("$150,000 – $200,000", 5))
+        self.assertIn("LLMs", a["skills"])
+        self.assertNotIn("text", a)  # the post itself is never kept
+        self.assertEqual(b["url"], "")  # only https links
+        self.assertEqual((b["pay"], b["years"], b["remote"]), ("₹1,800,000 – ₹2,400,000", 2, True))
+        self.assertEqual(career.skill_job_counts(cards)["LLMs"], 1)
+        old = [{"company": "Gone Co", "posted": "2026-01-01"}, {"company": "Acme", "posted": "2026-01-01"}]
+        merged = career.merge_jobs(cards, old, {"Gone Co"})
+        self.assertEqual(len(merged), 3)  # a company that couldn't be read keeps its last jobs
+        page = build.render_jobs("T", [{"name": "Acme", "greenhouse": "acme"}], len(cards), NOW, ["x"])
+        self.assertIn('href="https://job-boards.greenhouse.io/acme"', page)
+        self.assertIn("2 open jobs from 1 company", page)
+        self.assertIn('aria-current="page"', page)
+        self.assertIn("be read this time", page)
+
+    def test_pay_and_years(self):
+        self.assertEqual(career.extract_pay("range is $180,000—$250,000 USD"), "$180,000 – $250,000")
+        self.assertEqual(career.extract_pay("₹18,00,000 - ₹30,00,000"), "₹18,00,000 – ₹30,00,000")
+        self.assertIsNone(career.extract_pay("earn $5 - $10 in credits"))
+        self.assertEqual(career.extract_years("3-5 years experience"), 3)
+        self.assertIsNone(career.extract_years("we are 12 years old"))
+
+    def test_local_time(self):
+        t = datetime(2026, 12, 18, 9, 20, tzinfo=timezone.utc)
+        self.assertEqual(build.when_text(t), "18 Dec 2026, 09:20 UTC (2:50 PM IST)")
+        build.set_local_time("", "")
+        try:
+            self.assertEqual(build.when_text(t), "18 Dec 2026, 09:20 UTC")
+        finally:
+            build.set_local_time("Asia/Kolkata", "IST")
 
     def test_company_cap(self):
         day = lambda n: (NOW - timedelta(days=n)).date().isoformat()

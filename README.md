@@ -22,6 +22,19 @@ or newest, open a story for its opportunities and how to use it, **save stories 
 one story. Filters live in the address bar, so a filtered view can be shared too. Saved and read
 marks stay in the reader's own browser; nothing is sent anywhere.
 
+### Jobs
+
+A third page, **Jobs**, lists the open jobs from those company careers pages: title, company, team,
+location, pay when the post states it, and an estimate of the experience asked for (read from lines
+like "5+ years"). Filter by skill, India or remote, experience, "shows pay" and "new this week", or
+search by title, company or city. Star a job to save it; saved jobs stay in your browser only. Each
+job links to the company's own page to apply. Only those short fields are kept, never the full post,
+and the list is replaced on every update so filled jobs drop off. Job boards such as Himalayas and
+Remotive aren't listed here because their terms limit showing their posts elsewhere.
+
+Times on every page are shown in UTC and in one local time zone (IST by default; change
+`local_timezone` and `local_timezone_label` under `[settings]` in `feeds.toml`).
+
 ### Career radar
 
 A second page, **Career radar**, shows which skills job posts ask for most right now and which
@@ -144,7 +157,7 @@ trends/config.py           settings from feeds.toml and .env
 trends/fetch.py            RSS/Atom, arXiv and Hacker News readers
 trends/rank.py             topic tagging, de-duplication and ranking
 trends/explain.py          LLM providers, prompts, cache and fallback
-trends/career.py           job-post readers and skill counting for the career radar
+trends/career.py           job-post readers, skill counting and job cards (career radar, Jobs)
 trends/build.py            the two static pages
 trends/cli.py              python -m trends run | build | serve
 tests/                     tests with sample feeds, no network needed

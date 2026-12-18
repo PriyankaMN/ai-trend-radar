@@ -35,6 +35,7 @@ class Post:
     date: datetime
     text: str         # used for counting only, never saved
     remote: bool = False
+    job: dict | None = None  # company posts only: title, company, location, team, url, pay, years
 
 
 # ---------------------------------------------------------------- parsers
@@ -134,7 +135,70 @@ def parse_job_rss(data: bytes, source: str) -> list[Post]:
             for it in parse_feed(data, source)]
 
 
-def parse_greenhouse(data: bytes, source: str, company: str) -> list[Post]:
+# ---------------------------------------------------------------- job cards (Jobs page)
+
+_CUR = r"(?:US\$|CA\$|A\$|\$|€|£|₹|USD|EUR|GBP|INR|CAD)"
+_AMT = r"\d{1,3}(?:[,.]\d{2,3})+|\d+(?:\.\d+)?\s?[kKmM]?|\d+"
+PAY_RE = re.compile(rf"({_CUR})\s?({_AMT})(?:\s?(?:USD|EUR|GBP|INR|CAD))?\s*(?:-|–|—|to)\s*({_CUR})?\s?({_AMT})"
+                    rf"(?:\s?(USD|EUR|GBP|INR|CAD))?")
+YEARS_RE = re.compile(r"\b(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*\d{1,2}\s*)?\+?\s*(?:years?|yrs?)\b"
+                      r"(?P<tail>.{0,60})", re.IGNORECASE | re.DOTALL)
+SYMBOL = {"US$": "$", "CA$": "CA$", "A$": "A$", "USD": "$", "EUR": "€", "GBP": "£", "INR": "₹", "CAD": "CA$"}
+
+
+def _amount(raw: str) -> float:
+    raw = raw.strip().replace(" ", "")
+    mult = 1000 if raw[-1:] in "kK" else 1_000_000 if raw[-1:] in "mM" else 1
+    raw = raw.rstrip("kKmM")
+    if re.fullmatch(r"\d{1,3}(?:[,.]\d{2,3})+", raw):  # 180,000 or 18,00,000 or 180.000
+        raw = re.sub(r"[,.]", "", raw)
+    try:
+        return float(raw) * mult
+    except ValueError:
+        return 0.0
+
+
+def extract_pay(text: str) -> str | None:
+    """The first pay range a post states, e.g. "$180,000 – $250,000". None if it states none."""
+    for m in PAY_RE.finditer(text or ""):
+        lo, hi = _amount(m.group(2)), _amount(m.group(4))
+        if lo < 1000 or hi < lo or hi > 50 * lo:  # "$5 - $10 credits" or a typo
+            continue
+        cur = SYMBOL.get(m.group(1), m.group(1))
+        if m.group(5) and m.group(1) == "$":
+            cur = SYMBOL.get(m.group(5), cur)
+        return f"{cur}{m.group(2).strip()} – {cur}{m.group(4).strip()}"
+    return None
+
+
+def extract_years(text: str) -> int | None:
+    """Fewest years of experience a post asks for ("5+ years of experience"). A rough estimate."""
+    found = []
+    for m in YEARS_RE.finditer(text or ""):
+        n = int(m.group(1))
+        if 0 < n <= 20 and re.search(r"experien|exp\b|industry|professional|working", m.group("tail"), re.I):
+            found.append(n)
+    return min(found) if found else None
+
+
+def _job(company: str, title, where: str, team, url, full_text: str, pay: str | None = None) -> dict:
+    return {"company": company, "title": clean_text(title or "", 200), "location": clean_text(where, 120),
+            "team": clean_text(team or "", 80),
+            "url": url if isinstance(url, str) and url.startswith("https://") else "",
+            "pay": pay or extract_pay(full_text), "years": extract_years(full_text)}
+
+
+def _lever_pay(j: dict) -> str | None:
+    r = j.get("salaryRange")
+    if not isinstance(r, dict) or not r.get("min") or not r.get("max"):
+        return None
+    cur = SYMBOL.get(str(r.get("currency", "")).upper(), str(r.get("currency", "")) + " ")
+    per = {"per-year-salary": "", "per-month-salary": " a month", "per-hour-wage": " an hour"}.get(
+        r.get("interval", ""), "")
+    return f"{cur}{int(r['min']):,} – {cur}{int(r['max']):,}{per}"
+
+
+def parse_greenhouse(data: bytes, source: str, company: str, name: str = "") -> list[Post]:
     """A company's Greenhouse job board: boards-api.greenhouse.io/v1/boards/<id>/jobs?content=true."""
     out = []
     for j in json.loads(data).get("jobs", []):
@@ -142,13 +206,16 @@ def parse_greenhouse(data: bytes, source: str, company: str) -> list[Post]:
         when = _when(j.get("first_published") or j.get("updated_at"))
         if j.get("id") and when:
             # Greenhouse sends the description as escaped HTML, so unescape it before tags come off.
-            out.append(Post(f"gh:{company}:{j['id']}", source, when,
-                            _text(j.get("title"), where, html.unescape(j.get("content") or "")),
-                            bool(REMOTE_RE.search(where))))
+            body = html.unescape(j.get("content") or "")
+            team = ((j.get("departments") or [{}])[0] or {}).get("name")
+            out.append(Post(f"gh:{company}:{j['id']}", source, when, _text(j.get("title"), where, body),
+                            bool(REMOTE_RE.search(where)),
+                            _job(name or company, j.get("title"), where, team, j.get("absolute_url"),
+                                 clean_text(body, 50000))))
     return out
 
 
-def parse_lever(data: bytes, source: str, company: str) -> list[Post]:
+def parse_lever(data: bytes, source: str, company: str, name: str = "") -> list[Post]:
     """A company's Lever job board: api.lever.co/v0/postings/<id>?mode=json."""
     out = []
     for j in json.loads(data):
@@ -160,10 +227,14 @@ def parse_lever(data: bytes, source: str, company: str) -> list[Post]:
         when = _when(created / 1000) if isinstance(created, (int, float)) else None
         lists = [x.get("content", "") for x in j.get("lists") or [] if isinstance(x, dict)]
         if j.get("id") and when:
+            full = clean_text(" ".join(str(x) for x in [j.get("descriptionPlain"), *lists,
+                                                         j.get("additionalPlain")] if x), 50000)
             out.append(Post(f"lv:{company}:{j['id']}", source, when,
                             _text(j.get("text"), where, j.get("descriptionPlain"), lists,
                                   j.get("additionalPlain")),
-                            j.get("workplaceType") == "remote" or bool(REMOTE_RE.search(where))))
+                            j.get("workplaceType") == "remote" or bool(REMOTE_RE.search(where)),
+                            _job(name or company, j.get("text"), where, cats.get("team"), j.get("hostedUrl"),
+                                 full, _lever_pay(j))))
     return out
 
 
@@ -186,11 +257,11 @@ def fetch_companies(src: dict, get=None) -> tuple[list[Post], list[str]]:
             if c.get("greenhouse"):
                 token = urllib.parse.quote(c["greenhouse"])
                 return parse_greenhouse(get(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true"),
-                                        name, c["greenhouse"]), None
+                                        name, c["greenhouse"], c.get("name", "")), None
             if c.get("lever"):
                 token = urllib.parse.quote(c["lever"])
                 return parse_lever(get(f"https://api.lever.co/v0/postings/{token}?mode=json"),
-                                   name, c["lever"]), None
+                                   name, c["lever"], c.get("name", "")), None
             return [], f"{c.get('name')}: no greenhouse or lever id"
         except Exception as exc:  # noqa: BLE001 - report and carry on
             return [], f"{c.get('name')}: {exc.__class__.__name__}: {exc}"
@@ -426,4 +497,35 @@ def news_counts(skills: list[dict], items) -> dict[str, int]:
     for s in skills:
         word = (s.get("search") or (s.get("keywords") or [""])[0]).rstrip("*").lower()
         out[s["name"]] = sum(1 for t in texts if word and word in t) if word else 0
+    return out
+
+
+def job_cards(posts: list[Post], tagger: SkillTagger) -> list[dict]:
+    """The open jobs from company careers pages, newest first, for the Jobs page.
+
+    Only these short fields are kept, never the post's text."""
+    cards = []
+    for p in posts:
+        if not p.job:
+            continue
+        rec = tagger.record(p)
+        cards.append({"id": p.key, **p.job, "posted": rec["d"], "skills": rec["s"], "remote": rec["remote"],
+                      "ai": rec["ai"]})
+    cards.sort(key=lambda c: (c["posted"], c["company"]), reverse=True)
+    return cards
+
+
+def skill_job_counts(cards: list[dict]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for c in cards:
+        for name in c.get("skills", []):
+            out[name] = out.get(name, 0) + 1
+    return out
+
+
+def merge_jobs(new: list[dict], old: list[dict], failed: set[str]) -> list[dict]:
+    """New list of open jobs, keeping the last known jobs of companies that couldn't be read."""
+    kept = [j for j in old if j.get("company") in failed]
+    out = new + kept
+    out.sort(key=lambda c: (c.get("posted", ""), c.get("company", "")), reverse=True)
     return out

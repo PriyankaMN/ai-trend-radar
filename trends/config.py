@@ -61,6 +61,8 @@ class Settings:
     ai_filter: list[str] = field(default_factory=list)
     region: dict = field(default_factory=dict)
     career: dict = field(default_factory=dict)
+    local_timezone: str = "Asia/Kolkata"
+    local_timezone_label: str = "IST"
 
 
 def load_settings(feeds_path: Path | None = None, provider: str | None = None) -> Settings:
@@ -84,6 +86,8 @@ def load_settings(feeds_path: Path | None = None, provider: str | None = None) -
 
     return Settings(
         title=s.get("title", "AI Trend Radar"),
+        local_timezone=s.get("local_timezone", "Asia/Kolkata"),
+        local_timezone_label=s.get("local_timezone_label", "IST"),
         days=int(os.environ.get("TREND_DAYS") or s.get("days", 7)),
         max_items=int(os.environ.get("MAX_ITEMS") or s.get("max_items", 40)),
         per_source_cap=int(s.get("per_source_cap", 6)),
