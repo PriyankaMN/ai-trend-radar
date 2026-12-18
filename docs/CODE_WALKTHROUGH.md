@@ -291,7 +291,9 @@ problem with job boards can never break the news page.
    *what share of posts mention it* in each window, and the change in percentage points. If the
    earlier window has fewer than `min_posts` posts, no change is shown, because a rise based on
    ten posts means nothing. Company posts are capped: in each window only each company's newest
-   `max_per_company` posts count (`_window`), so a company with 700 openings can't outvote everyone.
+   `max_per_company` posts count (`_window`), so a company with 700 openings can't outvote everyone. A source first read during these two months
+   isn't compared yet (`since` in `data/career.json`): a careers page read for the first time today
+   only shows its older jobs that are still open, which aren't a fair picture of last month.
 5. **Say it plainly** (`takeaway`). Simple rules turn the numbers into sentences: the top three, the
    fastest riser and the biggest faller.
 6. **Draw** (`build.render_career`). Same CSS as the news page. Each skill is a `<details>` row with a

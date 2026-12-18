@@ -315,7 +315,10 @@ class CareerTests(unittest.TestCase):
         tagger = career.SkillTagger(SKILLS, ["llm*", "ai"], {"keywords": ["india", "bengaluru"]})
         h = career.update_history({}, posts, tagger, fetched, NOW)
         self.assertNotIn("text", json.dumps(h))  # posts themselves are never stored
-        a = career.analyse(h, SKILLS, NOW, window_days=30, min_posts=2)
+        # Every board here was first read today, so none can be compared...
+        self.assertEqual(career.analyse(h, SKILLS, NOW, window_days=30, min_posts=2)["compared"], [])
+        # ...except HN, whose monthly threads hold the earlier month in full.
+        a = career.analyse(h, SKILLS, NOW, window_days=30, min_posts=2, complete={"HN"})
         rows = {r["name"]: r for r in a["skills"]}
         self.assertEqual(a["posts"], 6)
         self.assertEqual(a["posts_before"], 2)

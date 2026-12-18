@@ -311,8 +311,12 @@ def update_history(history: dict, posts: list[Post], tagger: SkillTagger, fetche
     cutoff = (now - timedelta(days=KEEP_DAYS)).date().isoformat()
     history["posts"] = {k: v for k, v in records.items() if v.get("d", "") >= cutoff}
     stamps = history.setdefault("fetched", {})
+    since = history.setdefault("since", {})  # when each source was first read
     for name in fetched:
         stamps[name] = now.isoformat()
+        since.setdefault(name, now.isoformat())
+    for name, t in stamps.items():  # sources read before "since" was kept
+        since.setdefault(name, t)
     return history
 
 
@@ -334,7 +338,8 @@ def _window(records: dict[str, dict], start: str, end: str, max_per_company: int
 
 
 def analyse(history: dict, skills: list[dict], now: datetime, window_days: int = 30,
-            min_posts: int = 30, max_per_company: int = 0) -> dict:
+            min_posts: int = 30, max_per_company: int = 0,
+            complete: frozenset[str] | set[str] = frozenset()) -> dict:
     """Share of posts mentioning each skill: last `window_days` vs the window before."""
     records = history.get("posts", {})
     end = (now + timedelta(days=1)).date().isoformat()
@@ -352,6 +357,12 @@ def analyse(history: dict, skills: list[dict], now: datetime, window_days: int =
     n_cur, n_prev = per_source(cur), per_source(prev)
     floor = max(1, min_posts // 3)
     common = {s for s in n_cur if n_cur[s] >= floor and n_prev.get(s, 0) >= floor}
+    # A source first read during these two months only shows its older posts that are still open
+    # (for a careers page, the hard-to-fill jobs), so it can't be compared yet. Sources in
+    # `complete` keep a full record of earlier months (Hacker News's monthly threads).
+    started_late = {name for name, t in history.get("since", {}).items()
+                    if name not in complete and str(t)[:10] > start}
+    common -= started_late
     cur_c = [r for r in cur if r.get("src") in common]
     prev_c = [r for r in prev if r.get("src") in common]
     has_prev = len(prev_c) >= min_posts and len(cur_c) >= min_posts

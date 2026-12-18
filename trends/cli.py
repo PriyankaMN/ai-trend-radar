@@ -65,7 +65,8 @@ def _career(s, items, fetch_jobs: bool) -> None:
         cap = max((int(src.get("max_per_company", 0)) for src in cfg.get("sources", [])
                    if src.get("kind") == "companies"), default=0)
         a = career.analyse(history, cfg["skills"], now, int(cfg.get("window_days", 30)),
-                           int(cfg.get("min_posts", 30)), cap)
+                           int(cfg.get("min_posts", 30)), cap,
+                           {src["name"] for src in cfg.get("sources", []) if src.get("kind") == "hn_hiring"})
         page = build.render_career(s.title, a, cfg["skills"], career.news_counts(cfg["skills"], items),
                                    cfg.get("sources", []), career.takeaway(a), now, errors,
                                    s.region.get("label", ""))
