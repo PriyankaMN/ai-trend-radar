@@ -290,7 +290,7 @@ every_hours = 5
 [[career.sources]]
 name = "Company career pages"
 kind = "companies"
-every_hours = 5
+every_hours = 1       # read on every update so the Jobs page stays current
 max_per_company = 60  # count each company's newest 60 posts a month, so a few big ones don't drown the rest
 companies = [
   { name = "Anthropic", greenhouse = "anthropic" },
