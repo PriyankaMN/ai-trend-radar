@@ -328,6 +328,7 @@ Updated {generated.strftime("%d %b %Y, %H:%M")} UTC</p>
 <main id="skills">{"".join(rows)}</main>
 <footer>Each percentage is the share of job posts that mention the skill, counting each post once.
 Rises and falls compare only job boards that have posts in both months, so a new board can't fake a trend.
+From each company, only its newest posts are counted, so a few big employers can't drown out the rest.
 Tap a skill to see what it is and how to start. Counted from public job posts on {credits}
 ({counts}). These sources lean toward tech jobs in the US and Europe, so treat the numbers as a
 direction, not a census. LinkedIn, Indeed and Naukri aren't included because their terms don't let apps

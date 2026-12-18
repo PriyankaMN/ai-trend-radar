@@ -27,7 +27,8 @@ marks stay in the reader's own browser; nothing is sent anywhere.
 A second page, **Career radar**, shows which skills job posts ask for most right now and which
 are rising or falling compared with the month before. It counts public job posts from Hacker
 News's monthly *Who is hiring?* threads, Remotive, Remote OK, Himalayas, We Work Remotely and
-Arbeitnow, plus the careers pages of about 30 companies (AI labs, tech companies and Indian startups)
+Arbeitnow, plus the careers pages of 23 companies (AI labs, tech companies and Indian startups such as
+CRED, Groww, InMobi, Meesho and Paytm)
 whose jobs pages run on Greenhouse or Lever, two hiring tools that offer an open job feed. Tap a
 skill to see what it is, how to start learning it, and this week's news about it.
 

@@ -316,18 +316,32 @@ def update_history(history: dict, posts: list[Post], tagger: SkillTagger, fetche
     return history
 
 
-def _window(records: list[dict], start: str, end: str) -> list[dict]:
-    return [r for r in records if start <= r.get("d", "") < end]
+def _window(records: dict[str, dict], start: str, end: str, max_per_company: int = 0) -> list[dict]:
+    rows = [(k, r) for k, r in records.items() if start <= r.get("d", "") < end]
+    if not max_per_company:
+        return [r for _, r in rows]
+    # Company posts have keys like "gh:stripe:123". Keep each company's newest few in the window,
+    # so a few employers with hundreds of openings don't drown out everyone else.
+    out, per_company = [], {}
+    for k, r in sorted(rows, key=lambda kr: kr[1].get("d", ""), reverse=True):
+        if k.startswith(("gh:", "lv:")):
+            company = k.rsplit(":", 1)[0]
+            per_company[company] = per_company.get(company, 0) + 1
+            if per_company[company] > max_per_company:
+                continue
+        out.append(r)
+    return out
 
 
 def analyse(history: dict, skills: list[dict], now: datetime, window_days: int = 30,
-            min_posts: int = 30) -> dict:
+            min_posts: int = 30, max_per_company: int = 0) -> dict:
     """Share of posts mentioning each skill: last `window_days` vs the window before."""
-    records = list(history.get("posts", {}).values())
+    records = history.get("posts", {})
     end = (now + timedelta(days=1)).date().isoformat()
     mid = (now - timedelta(days=window_days)).date().isoformat()
     start = (now - timedelta(days=2 * window_days)).date().isoformat()
-    cur, prev = _window(records, mid, end), _window(records, start, mid)
+    cur = _window(records, mid, end, max_per_company)
+    prev = _window(records, start, mid, max_per_company)
     # Compare like with like: a rise or fall uses only the job boards that have posts in both
     # windows. Otherwise a board added this month (with different kinds of jobs) looks like a trend.
     def per_source(rows):

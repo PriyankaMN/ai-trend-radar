@@ -403,6 +403,15 @@ class CareerTests(unittest.TestCase):
         self.assertIn('href="https://job-boards.greenhouse.io/acme"', page)
         self.assertIn('href="https://jobs.lever.co/beta"', page)
 
+    def test_company_cap(self):
+        day = lambda n: (NOW - timedelta(days=n)).date().isoformat()
+        posts = {f"gh:big:{i}": {"d": day(i % 20), "src": "C", "s": ["Python"]} for i in range(10)}
+        posts.update({"lv:small:1": {"d": day(1), "src": "C", "s": []}, "hn:1": {"d": day(1), "src": "HN", "s": []}})
+        h = {"posts": posts}
+        self.assertEqual(career.analyse(h, SKILLS, NOW, min_posts=2)["posts"], 12)
+        a = career.analyse(h, SKILLS, NOW, min_posts=2, max_per_company=3)
+        self.assertEqual(a["posts"], 5)  # big's newest 3, small's 1, and the HN post
+
     def test_menu_link_only_when_enabled(self):
         it = fetch.Item("A", "https://x.test/2", "S", NOW.isoformat())
         self.assertNotIn("career.html", build.render_page("T", [it], {}, {}, None, "none", NOW))
