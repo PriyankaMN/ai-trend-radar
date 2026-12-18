@@ -380,7 +380,7 @@ border:1px solid var(--line);border-radius:8px;padding:5px 8px}.cos summary::-we
 width:min(320px,85vw);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;
 box-shadow:0 6px 24px rgba(0,0,0,.25)}.cobox input[type=search]{width:100%;box-sizing:border-box;margin-bottom:6px}
 .colist{max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:2px}.colist label{display:flex;justify-content:space-between;
-color:var(--text);padding:2px 4px}.colist label span{color:var(--muted);font-size:.8rem}.cobtns{display:flex;
+color:var(--text);padding:2px 4px}.colist label span{color:var(--muted);font-size:.8rem}.colist label span.n{flex:1;text-align:left;color:var(--text);font-size:.9rem}.cobtns{display:flex;
 justify-content:flex-end;gap:8px;margin-top:6px}
 """
 
@@ -433,7 +433,7 @@ $('#more').onclick=()=>{shown+=100;render()}}
 function buildCompanies(){const counts={};JOBS.forEach(j=>{counts[j.company]=(counts[j.company]||0)+1});
 const list=$('#colist');list.textContent='';Object.keys(counts).sort((a,b)=>a.localeCompare(b)).forEach(n=>{
 const l=el('label');const b=el('input',{type:'checkbox',value:n});b.onchange=()=>{const s=coSet();b.checked?s.add(n):s.delete(n);
-st.co=[...s].join('|');shown=100;render()};l.append(b,document.createTextNode(' '+n+' '),el('span',{},counts[n].toLocaleString()));
+st.co=[...s].join('|');shown=100;render()};l.append(b,el('span',{class:'n'},n),el('span',{},counts[n].toLocaleString()));
 list.append(l)});
 $('#coq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#colist label').forEach(l=>{l.hidden=!l.textContent.toLowerCase().includes(q)})};
 $('#coclear').onclick=()=>{st.co='';shown=100;render()}}
