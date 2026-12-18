@@ -74,6 +74,9 @@ def _career(s, items, fetch_jobs: bool) -> None:
                           if any(e.startswith(f"{src['name']}: {c.get('name')}:") for e in errors)}
                 jobs = career.merge_jobs(career.job_cards(posts, tagger), jobs, failed)
                 _save_json(jobs_path, {"updated": now.isoformat(), "jobs": jobs}, compact=True)
+        for j in jobs:  # jobs kept from an earlier run get today's city and pay reading too
+            j["cities"] = career.job_cities(j.get("location", ""))
+            j["payn"] = career.pay_numbers(j.get("pay"))
         cap = max((int(src.get("max_per_company", 0)) for src in cfg.get("sources", [])
                    if src.get("kind") == "companies"), default=0)
         a = career.analyse(history, cfg["skills"], now, int(cfg.get("window_days", 30)),
