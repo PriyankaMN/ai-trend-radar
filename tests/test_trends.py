@@ -1,6 +1,7 @@
 """Run with: python -m unittest discover -s tests -v   (no network, no API key needed)"""
 import email.utils
 import json
+import urllib.parse
 import os
 import tempfile
 import unittest
@@ -425,7 +426,7 @@ class CareerTests(unittest.TestCase):
         self.assertEqual([p.key for p in posts], ["ab:gamma:x1", "ab:gamma:x3"])
         job = posts[0].job
         self.assertEqual((job["company"], job["location"], job["team"], job["pay"], job["years"]),
-                         ("Gamma", "Bengaluru, Remote - India", "AI", "$150K - $200K", 4))
+                         ("Gamma", "Bengaluru; Remote - India", "AI", "$150K - $200K", 4))
         self.assertTrue(posts[1].remote)
         self.assertEqual(posts[1].job["url"], "")
         self.assertEqual(career.company_page({"ashby": "gamma"}), "https://jobs.ashbyhq.com/gamma")
@@ -433,6 +434,55 @@ class CareerTests(unittest.TestCase):
         self.assertIn('id="colist"', page)
         self.assertIn("fetch('jobs.json?v=", page)  # a new list isn't hidden behind the browser's cache
         self.assertIn('href="https://jobs.ashbyhq.com/gamma"', page)
+
+    def test_cities_and_pay_numbers(self):
+        self.assertEqual(career.job_cities("San Francisco, CA | New York City, NY"), ["San Francisco", "New York"])
+        self.assertEqual(career.job_cities("US-CA-Menlo Park"), ["Menlo Park"])
+        self.assertEqual(career.job_cities("Bangalore, IND; Mohali, IND"), ["Bengaluru", "Mohali"])
+        self.assertEqual(career.job_cities("Hybrid in Santa Clara or Mountain View, CA"), ["Santa Clara", "Mountain View"])
+        self.assertEqual(career.job_cities("Remote - US"), [])
+        self.assertEqual(career.job_cities("N/A"), [])
+        self.assertEqual(career.pay_numbers("$165K - $200K"), ["USD", 165000, 200000])
+        self.assertEqual(career.pay_numbers("₹880,000 – ₹1,020,000"), ["INR", 880000, 1020000])
+        self.assertEqual(career.pay_numbers("€61.600 – €97.500"), ["EUR", 61600, 97500])
+        self.assertEqual(career.pay_numbers("$32.45 per hour")[0:2], ["USD", round(32.45 * 2080)])
+        self.assertIsNone(career.pay_numbers("SGD 221K - SGD 245K"))
+        self.assertIsNone(career.pay_numbers(None))
+        self.assertEqual(career.extract_pay("CTC 12 - 18 LPA for this role"), "₹12 – ₹18 lakh a year")
+        self.assertEqual(career.pay_numbers("₹12 – ₹18 lakh a year"), ["INR", 1200000, 1800000])
+
+    def test_company_rss(self):
+        ts = "Mon, 14 Dec 2026 10:00:00 GMT"
+
+        def feed(*items):
+            body = "".join(f"<item><title>{t}</title><link>https://jobs.test/{i}</link>"
+                           f"<description>**About** 3+ years of experience with Python</description><pubDate>{ts}</pubDate></item>"
+                           for i, t in items)
+            return f"<rss><channel>{body}</channel></rss>".encode()
+
+        pages = {("Bangalore, IND", 1): feed(("A1", "Data Engineer"), ("B2", "ML Engineer")),
+                 ("Bangalore, IND", 2): feed(("A1", "Data Engineer"), ("B2", "ML Engineer")),  # repeats: stop
+                 ("Chennai, IND", 1): feed(("B2", "ML Engineer"), ("C3", "Tester"))}
+        asked = []
+
+        def get(url):
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+            asked.append(url)
+            return pages.get((q["location"][0], int(q["page"][0])), b"<rss><channel></channel></rss>")
+
+        c = {"name": "Pear", "id": "pear", "rss": "https://jobs.test/feed", "locations": ["Bangalore, IND", "Chennai, IND"]}
+        posts = career.fetch_company_rss(c, "Companies", get)
+        self.assertEqual(sorted(p.key for p in posts), ["rs:pear:A1", "rs:pear:B2", "rs:pear:C3"])
+        jobs = {p.key: p.job for p in posts}
+        self.assertEqual(jobs["rs:pear:B2"]["location"], "Bangalore, India; Chennai, India")
+        self.assertEqual(jobs["rs:pear:A1"]["years"], 3)
+        self.assertEqual(len(asked), 4)
+        with self.assertRaises(ValueError):
+            career.fetch_company_rss({"rss": "http://jobs.test/feed"}, "Companies", get)
+        self.assertEqual(career.company_page({"rss": "x", "page": "https://jobs.test/"}), "https://jobs.test/")
+        page = build.render_jobs("T", [{"name": "Pear", "rss": "x", "page": "https://jobs.test/"}], 2)
+        for needle in ('id="citylist"', 'value="INR:1000000"', 'value="USD:150000"'):
+            self.assertIn(needle, page)
 
     def test_job_cards(self):
         ts = NOW - timedelta(days=2)

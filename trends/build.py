@@ -390,17 +390,20 @@ const INDIA=/india|bengaluru|bangalore|mumbai|pune|hyderabad|gurugram|gurgaon|de
 const KEY='radar-saved-jobs';let saved=new Set();try{saved=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch(e){}
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify([...saved]))}catch(e){}};
 let JOBS=[],shown=100;const WEEK=Date.now()-7*864e5;
-const st={q:'',co:'',skill:'',where:'',exp:'',pay:false,fresh:false,saved:false};
-const coSet=()=>new Set(st.co?st.co.split('|'):[]);let CO=new Set();
+const st={q:'',co:'',city:'',skill:'',where:'',exp:'',pay:'',fresh:false,saved:false};
+const setOf=k=>new Set(st[k]?st[k].split('|'):[]);let CO=new Set(),CITY=new Set();
 function readHash(){const h=new URLSearchParams(location.hash.slice(1));
 for(const k of Object.keys(st)){if(!h.has(k))continue;st[k]=typeof st[k]==='boolean'?h.get(k)==='1':h.get(k)}}
 function writeHash(){const h=new URLSearchParams();for(const[k,v]of Object.entries(st)){if(v===true)h.set(k,'1');else if(v)h.set(k,v)}
 history.replaceState(null,'',h.toString()?'#'+h:location.pathname)}
 function expOk(y){if(!st.exp)return true;if(y==null)return false;
 return st.exp==='0-2'?y<=2:st.exp==='3-5'?y>=3&&y<=5:y>=6}
-function match(j){if(CO.size&&!CO.has(j.company))return false;if(st.skill&&!j.skills.includes(st.skill))return false;
+function payOk(j){if(!st.pay)return true;if(!j.pay)return false;if(st.pay==='1')return true;
+const[c,min]=st.pay.split(':');return !!(j.payn&&j.payn[0]===c&&j.payn[2]>=+min)}
+function match(j){if(CO.size&&!CO.has(j.company))return false;if(CITY.size&&!(j.cities||[]).some(c=>CITY.has(c)))return false;
+if(!payOk(j))return false;if(st.skill&&!j.skills.includes(st.skill))return false;
 if(st.where==='india'&&!INDIA.test(j.location))return false;if(st.where==='remote'&&!j.remote)return false;
-if(st.pay&&!j.pay)return false;if(st.fresh&&new Date(j.posted).getTime()<WEEK)return false;
+if(st.fresh&&new Date(j.posted).getTime()<WEEK)return false;
 if(st.saved&&!saved.has(j.id))return false;if(!expOk(j.years))return false;
 if(st.q){const t=(j.title+' '+j.company+' '+j.location+' '+j.team).toLowerCase();
 if(!st.q.toLowerCase().split(/\s+/).every(w=>t.includes(w)))return false}return true}
@@ -418,26 +421,29 @@ else if(new Date(j.posted).getTime()>=WEEK){const sk=el('div',{class:'sk'});sk.a
 const b=el('button',{class:'act',type:'button','aria-pressed':String(saved.has(j.id)),title:'Save this job'},saved.has(j.id)?'★ Saved':'☆ Save');
 b.onclick=()=>{saved.has(j.id)?saved.delete(j.id):saved.add(j.id);store();b.setAttribute('aria-pressed',String(saved.has(j.id)));b.textContent=saved.has(j.id)?'★ Saved':'☆ Save'};
 row.append(left,b);d.append(row);return d}
-function coLabel(){const n=CO.size;$('#cosum').textContent=n===0?'All companies':n===1?[...CO][0]:n+' companies';
-$$('#colist input').forEach(b=>{b.checked=CO.has(b.value)})}
-function render(){CO=coSet();coLabel();writeHash();const list=$('#jobs');list.textContent='';const m=JOBS.filter(match);
+const PICK={co:['All companies','companies'],city:['All cities','cities']};
+function label(k,set){const[all,many]=PICK[k];const n=set.size;$('#'+k+'sum').textContent=n===0?all:n===1?[...set][0]:n+' '+many;
+$$('#'+k+'list input').forEach(b=>{b.checked=set.has(b.value)})}
+function render(){CO=setOf('co');CITY=setOf('city');label('co',CO);label('city',CITY);writeHash();const list=$('#jobs');list.textContent='';const m=JOBS.filter(match);
 $('#count').textContent=m.length.toLocaleString()+' of '+JOBS.length.toLocaleString()+' open jobs';
 m.slice(0,shown).forEach(j=>list.append(card(j)));if(!m.length)list.append(el('p',{class:'empty'},'No jobs match these filters.'));
 $('#more').hidden=m.length<=shown}
 function bind(){$('#q').value=st.q;$('#skill').value=st.skill;$('#where').value=st.where;$('#exp').value=st.exp;
-$('#pay').checked=st.pay;$('#fresh').checked=st.fresh;$('#saved').checked=st.saved;
+$('#pay').value=st.pay;$('#fresh').checked=st.fresh;$('#saved').checked=st.saved;
 $('#q').oninput=e=>{st.q=e.target.value;shown=100;render()};
-for(const k of['skill','where','exp'])$('#'+k).onchange=e=>{st[k]=e.target.value;shown=100;render()};
-for(const k of['pay','fresh','saved'])$('#'+k).onchange=e=>{st[k]=e.target.checked;shown=100;render()};
+for(const k of['skill','where','exp','pay'])$('#'+k).onchange=e=>{st[k]=e.target.value;shown=100;render()};
+for(const k of['fresh','saved'])$('#'+k).onchange=e=>{st[k]=e.target.checked;shown=100;render()};
 $('#more').onclick=()=>{shown+=100;render()}}
-function buildCompanies(){const counts={};JOBS.forEach(j=>{counts[j.company]=(counts[j.company]||0)+1});
-const list=$('#colist');list.textContent='';Object.keys(counts).sort((a,b)=>a.localeCompare(b)).forEach(n=>{
-const l=el('label');const b=el('input',{type:'checkbox',value:n});b.onchange=()=>{const s=coSet();b.checked?s.add(n):s.delete(n);
-st.co=[...s].join('|');shown=100;render()};l.append(b,el('span',{class:'n'},n),el('span',{},counts[n].toLocaleString()));
-list.append(l)});
-$('#coq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#colist label').forEach(l=>{l.hidden=!l.textContent.toLowerCase().includes(q)})};
-$('#coclear').onclick=()=>{st.co='';shown=100;render()}}
-document.addEventListener('click',e=>{const d=$('#cos');if(d.open&&!d.contains(e.target))d.open=false});
+function buildPicker(k,counts,byCount){const list=$('#'+k+'list');list.textContent='';
+Object.keys(counts).sort((a,b)=>byCount?counts[b]-counts[a]||a.localeCompare(b):a.localeCompare(b)).forEach(n=>{
+const l=el('label');const b=el('input',{type:'checkbox',value:n});b.onchange=()=>{const s=setOf(k);b.checked?s.add(n):s.delete(n);
+st[k]=[...s].join('|');shown=100;render()};l.append(b,el('span',{class:'n'},n),el('span',{},counts[n].toLocaleString()));list.append(l)});
+$('#'+k+'q').oninput=e=>{const q=e.target.value.toLowerCase();$$('#'+k+'list label').forEach(l=>{l.hidden=!l.textContent.toLowerCase().includes(q)})};
+$('#'+k+'clear').onclick=()=>{st[k]='';shown=100;render()}}
+function buildCompanies(){const co={},ci={};JOBS.forEach(j=>{co[j.company]=(co[j.company]||0)+1;
+(j.cities||[]).forEach(c=>{ci[c]=(ci[c]||0)+1})});buildPicker('co',co,false);
+buildPicker('city',ci,true)}
+document.addEventListener('click',e=>{$$('details.cos').forEach(d=>{if(d.open&&!d.contains(e.target))d.open=false})});
 readHash();bind();
 fetch('jobs.json').then(r=>r.json()).then(d=>{JOBS=d.jobs||[];
 const names=[...new Set(JOBS.flatMap(j=>j.skills))].sort();const sel=$('#skill');
@@ -475,11 +481,21 @@ def render_jobs(title: str, companies: list[dict], n_jobs: int, generated: datet
 <details class="cos" id="cos"><summary id="cosum">All companies</summary><div class="cobox">
 <input type="search" id="coq" placeholder="Find a company" aria-label="Find a company">
 <div class="colist" id="colist"></div><div class="cobtns"><button type="button" class="act" id="coclear">Show all companies</button></div></div></details>
+<details class="cos" id="cities"><summary id="citysum">All cities</summary><div class="cobox">
+<input type="search" id="cityq" placeholder="Find a city" aria-label="Find a city">
+<div class="colist" id="citylist"></div><div class="cobtns"><button type="button" class="act" id="cityclear">Show all cities</button></div></div></details>
 <select id="skill" aria-label="Skill"><option value="">Any skill</option></select>
 <select id="where" aria-label="Where"><option value="">Anywhere</option><option value="india">India</option><option value="remote">Remote</option></select>
 <select id="exp" aria-label="Experience"><option value="">Any experience</option><option value="0-2">Up to 2 years</option>
 <option value="3-5">3 to 5 years</option><option value="6+">6+ years</option></select>
-<label><input type="checkbox" id="pay"> Shows pay</label>
+<select id="pay" aria-label="Pay"><option value="">Any pay</option><option value="1">Shows pay</option>
+<optgroup label="Rupees a year"><option value="INR:500000">₹5 lakh or more</option><option value="INR:1000000">₹10 lakh or more</option>
+<option value="INR:2000000">₹20 lakh or more</option><option value="INR:3000000">₹30 lakh or more</option><option value="INR:5000000">₹50 lakh or more</option></optgroup>
+<optgroup label="US dollars a year"><option value="USD:50000">$50K or more</option><option value="USD:100000">$100K or more</option>
+<option value="USD:150000">$150K or more</option><option value="USD:200000">$200K or more</option><option value="USD:300000">$300K or more</option></optgroup>
+<optgroup label="Euros a year"><option value="EUR:50000">€50K or more</option><option value="EUR:100000">€100K or more</option></optgroup>
+<optgroup label="Pounds a year"><option value="GBP:50000">£50K or more</option><option value="GBP:100000">£100K or more</option></optgroup>
+</select>
 <label><input type="checkbox" id="fresh"> New this week</label>
 <label><input type="checkbox" id="saved"> Saved</label>
 </div>

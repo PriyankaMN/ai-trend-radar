@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import urllib.parse
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -150,12 +151,18 @@ def _amount(raw: str) -> float:
     raw = raw.strip().replace(" ", "")
     mult = 1000 if raw[-1:] in "kK" else 1_000_000 if raw[-1:] in "mM" else 1
     raw = raw.rstrip("kKmM")
-    if re.fullmatch(r"\d{1,3}(?:[,.]\d{2,3})+", raw):  # 180,000 or 18,00,000 or 180.000
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d{1,2}|\d+\.\d{1,2}", raw):  # 268,337.50 or 32.45
+        raw = raw.replace(",", "")
+    elif re.fullmatch(r"\d{1,3}(?:[,.]\d{2,3})+", raw):  # 180,000 or 18,00,000 or 180.000
         raw = re.sub(r"[,.]", "", raw)
     try:
         return float(raw) * mult
     except ValueError:
         return 0.0
+
+
+LAKH_RE = re.compile(r"(?:₹|INR|Rs\.?)?\s?(\d{1,3}(?:\.\d+)?)\s*(?:-|–|—|to)\s*(?:₹|INR|Rs\.?)?\s?(\d{1,3}(?:\.\d+)?)"
+                     r"\s*(?:LPA|lakhs?|lacs?|L)\b", re.IGNORECASE)
 
 
 def extract_pay(text: str) -> str | None:
@@ -168,7 +175,75 @@ def extract_pay(text: str) -> str | None:
         if m.group(5) and m.group(1) == "$":
             cur = SYMBOL.get(m.group(5), cur)
         return f"{cur}{m.group(2).strip()} – {cur}{m.group(4).strip()}"
+    for m in LAKH_RE.finditer(text or ""):  # Indian posts often say "12 - 18 LPA"
+        lo, hi = float(m.group(1)), float(m.group(2))
+        if 0 < lo <= hi <= 500 and hi <= 10 * lo:
+            return f"₹{m.group(1)} – ₹{m.group(2)} lakh a year"
     return None
+
+
+PER_HOUR = re.compile(r"\b(?:an? hour|per hour|/\s?h(?:ou)?r|hourly)\b", re.IGNORECASE)
+PER_MONTH = re.compile(r"\b(?:a month|per month|/\s?mo(?:nth)?|monthly)\b", re.IGNORECASE)
+CUR_CODE = {"$": "USD", "US$": "USD", "€": "EUR", "£": "GBP", "₹": "INR", "CA$": "CAD", "A$": "AUD"}
+
+
+def pay_numbers(pay: str | None) -> list | None:
+    """A pay text as [currency, low, high] a year, so pages can filter by it. None if unclear."""
+    if not pay:
+        return None
+    m = re.match(r"\s*(US\$|CA\$|A\$|\$|€|£|₹)\s?([\d.,]+\s?[kKmM]?)\s*(?:-|–|—|to)\s*(?:US\$|CA\$|A\$|\$|€|£|₹)?"
+                 r"\s?([\d.,]+\s?[kKmM]?)", pay) or re.match(r"\s*(US\$|CA\$|A\$|\$|€|£|₹)\s?([\d.,]+\s?[kKmM]?)()", pay)
+    if not m:
+        return None
+    cur = CUR_CODE.get(m.group(1))
+    if "lakh" in pay.lower():
+        lo, hi = float(m.group(2)) * 100_000, float(m.group(3)) * 100_000
+    else:
+        lo = _amount(m.group(2))
+        hi = _amount(m.group(3)) if m.group(3) else lo
+    if not cur or not lo or hi < lo:
+        return None
+    if PER_HOUR.search(pay):
+        lo, hi = lo * 2080, hi * 2080
+    elif PER_MONTH.search(pay):
+        lo, hi = lo * 12, hi * 12
+    elif cur != "INR" and hi < 1000:  # "$45 - $60" is an hourly rate
+        lo, hi = lo * 2080, hi * 2080
+    elif hi < (200_000 if cur == "INR" else 20_000):  # "€3.000 - €3.500" or "₹50,000 - ₹70,000" is a month's pay
+        lo, hi = lo * 12, hi * 12
+    return [cur, int(lo), int(hi)]
+
+
+CITY_ALIASES = {"bangalore": "Bengaluru", "bengaluru": "Bengaluru", "gurgaon": "Gurugram", "gurugram": "Gurugram",
+                "bombay": "Mumbai", "new delhi": "Delhi", "delhi ncr": "Delhi", "ncr": "Delhi",
+                "madras": "Chennai", "calcutta": "Kolkata", "nyc": "New York", "new york city": "New York",
+                "sf": "San Francisco", "san francisco bay area": "San Francisco", "bay area": "San Francisco",
+                "washington dc": "Washington", "washington d.c.": "Washington", "münchen": "Munich",
+                "bengaluru urban": "Bengaluru"}
+NOT_CITIES = re.compile(r"^(?:remote|anywhere|hybrid|global|worldwide|multiple locations|various|tbd|in[- ]office|"
+                        r"onsite|on-site|united states|usa|us|jpn|gbr|u\.s\.|uk|united kingdom|canada|india|ind|europe|emea|"
+                        r"apac|amer|americas|latam|north america|germany|france|ireland|japan|australia|"
+                        r"netherlands|spain|brazil|mexico|israel|poland|sweden|switzerland|korea|south korea|"
+                        r"china|taiwan|uae|distributed|n/?a|portugal|italy|argentina|colombia|chile|new zealand)$", re.IGNORECASE)
+
+
+def job_cities(location: str) -> list[str]:
+    """The cities a job's location names, written one way ("Bangalore" and "Bengaluru" both become Bengaluru)."""
+    out = []
+    location = re.sub(r"\bN/A\b", "", location or "", flags=re.I)
+    for part in re.split(r"\s*(?:;|\||/|•| or |\n)\s*", location):
+        part = re.sub(r"^[A-Z]{2}-[A-Z]{2}-", "", part.split(":")[0].strip())  # "US-CA-Menlo Park"
+        part = re.sub(r"\(.*?\)|\b(?:remote(?:-friendly|-first)?|hybrid|on-?site|in[- ]office)\b\s*[-–:,]?", " ",
+                      part, flags=re.I)
+        city = re.sub(r"\s+", " ", part.split(",")[0]).strip(" -–:.")
+        city = re.sub(r"^(?:in|based in)\s+", "", city, flags=re.I)
+        if (len(city) < 3 or len(city) > 40 or re.search(r"\d", city) or NOT_CITIES.match(city)
+                or re.fullmatch(r"[A-Z]{2,3}", city)):
+            continue
+        city = CITY_ALIASES.get(city.lower(), city if not city.islower() else city.title())
+        if city not in out:
+            out.append(city)
+    return out
 
 
 def extract_years(text: str) -> int | None:
@@ -254,7 +329,7 @@ def parse_ashby(data: bytes, source: str, company: str, name: str = "") -> list[
             continue
         places = [j.get("location") or ""] + [x.get("location", "") for x in j.get("secondaryLocations") or []
                                               if isinstance(x, dict)]
-        where = ", ".join(dict.fromkeys(p for p in places if p))
+        where = "; ".join(dict.fromkeys(p for p in places if p))
         when = _when(j.get("publishedAt"))
         if j.get("id") and when:
             body = j.get("descriptionPlain") or ""
@@ -266,8 +341,53 @@ def parse_ashby(data: bytes, source: str, company: str, name: str = "") -> list[
     return out
 
 
+COUNTRY_CODES = {"IND": "India", "USA": "United States", "GBR": "United Kingdom", "CAN": "Canada", "AUS": "Australia"}
+
+
+def parse_company_rss(data: bytes, source: str, company: str, name: str = "", where: str = "") -> list[Post]:
+    """A company's own job RSS feed, read one location at a time because its items don't say where they are."""
+    place = ", ".join(COUNTRY_CODES.get(x.strip(), x.strip()) for x in where.split(","))
+    out = []
+    for item in ET.fromstring(data).iter("item"):
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        when = parse_date(item.findtext("pubDate"))
+        if not title or not link.startswith("https://") or not when:
+            continue
+        body = clean_text(item.findtext("description") or "", 50000).replace("**", "")
+        out.append(Post(f"rs:{company}:{link.rsplit('/', 1)[-1][:60]}", source, when, _text(title, place, body),
+                        bool(REMOTE_RE.search(title)),
+                        _job(name or company, title, place, "", link, body)))
+    return out
+
+
+def fetch_company_rss(c: dict, source: str, get) -> list[Post]:
+    """Each location's feed, page by page (15 jobs a page), until a page is empty or repeats."""
+    feed, company = c["rss"], c.get("id") or re.sub(r"\W+", "", c.get("name", "company").lower())
+    if not feed.startswith("https://"):
+        raise ValueError("feed must be https")
+    seen: dict[str, Post] = {}
+    for where in c.get("locations") or [""]:
+        first = None
+        for page in range(1, int(c.get("max_pages", 20)) + 1):
+            q = {"page": page} | ({"location": where} if where else {})
+            got = parse_company_rss(get(feed + "?" + urllib.parse.urlencode(q)), source, company,
+                                    c.get("name", ""), where)
+            if not got or got[0].key == first:
+                break
+            first = first or got[0].key
+            for p in got:
+                if p.key not in seen:
+                    seen[p.key] = p
+                elif p.job and where and p.job["location"] not in seen[p.key].job["location"]:
+                    seen[p.key].job["location"] += "; " + p.job["location"]  # one job listed in two cities
+    return list(seen.values())
+
+
 def company_page(c: dict) -> str:
     """The company's own public jobs page, for the credits."""
+    if c.get("page", "").startswith("https://"):
+        return c["page"]
     if c.get("greenhouse"):
         return "https://job-boards.greenhouse.io/" + urllib.parse.quote(c["greenhouse"])
     if c.get("lever"):
@@ -296,7 +416,9 @@ def fetch_companies(src: dict, get=None) -> tuple[list[Post], list[str]]:
                 token = urllib.parse.quote(c["ashby"])
                 return parse_ashby(get(f"https://api.ashbyhq.com/posting-api/job-board/{token}?includeCompensation=true"),
                                    name, c["ashby"], c.get("name", "")), None
-            return [], f"{c.get('name')}: no greenhouse, lever or ashby id"
+            if c.get("rss"):
+                return fetch_company_rss(c, name, get), None
+            return [], f"{c.get('name')}: no greenhouse, lever, ashby or rss feed"
         except Exception as exc:  # noqa: BLE001 - report and carry on
             return [], f"{c.get('name')}: {exc.__class__.__name__}: {exc}"
 
@@ -433,7 +555,7 @@ def _window(records: dict[str, dict], start: str, end: str, max_per_company: int
     # so a few employers with hundreds of openings don't drown out everyone else.
     out, per_company = [], {}
     for k, r in sorted(rows, key=lambda kr: kr[1].get("d", ""), reverse=True):
-        if k.startswith(("gh:", "lv:", "ab:")):
+        if k.startswith(("gh:", "lv:", "ab:", "rs:")):
             company = k.rsplit(":", 1)[0]
             per_company[company] = per_company.get(company, 0) + 1
             if per_company[company] > max_per_company:
@@ -544,7 +666,8 @@ def job_cards(posts: list[Post], tagger: SkillTagger) -> list[dict]:
             continue
         rec = tagger.record(p)
         cards.append({"id": p.key, **p.job, "posted": rec["d"], "skills": rec["s"], "remote": rec["remote"],
-                      "ai": rec["ai"]})
+                      "ai": rec["ai"], "cities": job_cities(p.job.get("location", "")),
+                      "payn": pay_numbers(p.job.get("pay"))})
     cards.sort(key=lambda c: (c["posted"], c["company"]), reverse=True)
     return cards
 

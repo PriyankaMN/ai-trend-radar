@@ -277,7 +277,7 @@ problem with job boards can never break the news page.
    Himalayas give JSON with a `jobs` list, Remote OK gives a list whose first entry is a legal
    notice, and We Work Remotely is plain RSS. Company careers pages are one source of kind
    `companies` (`fetch_companies`): each company is asked through Greenhouse's, Lever's or Ashby's open job
-   feed, and one company failing doesn't stop the others. Greenhouse sends descriptions as escaped
+   feed, or its own RSS feed (Pearson), and one company failing doesn't stop the others. Greenhouse sends descriptions as escaped
    HTML (`&lt;p&gt;`), so `parse_greenhouse` unescapes it before the tags come off. Each parser
    turns a post into a `Post` (key, source,
    date, text). `every_hours` in `feeds.toml` stops the app asking a board more often than it
@@ -319,7 +319,17 @@ company whose page couldn't be read. `cli.py` writes `site/jobs.json` and `build
 light `jobs.html` whose script loads that file and does the filtering, searching and saving in the
 browser (`JOBS_JS`). Filters live in the address (`#skill=Python&where=india&co=Stripe|OpenAI`), so a filtered list can
 be shared. The **companies** box lists every company with its number of open jobs; tick one or more to see only
-their jobs. Each career radar skill links to `jobs.html#skill=...`.
+their jobs. The **cities** box works the same way: `job_cities` turns each location into city names
+(`"San Francisco, CA | New York City, NY"` becomes San Francisco and New York, Bangalore becomes Bengaluru,
+and words like Remote, a country or "N/A" are dropped). For the **pay** filter, `pay_numbers` turns the pay
+text into a currency and a yearly low and high (`["INR", 1200000, 1800000]`): hourly pay is counted over
+2,080 hours, monthly pay over 12 months, and "12 - 18 LPA" becomes ₹12 to ₹18 lakh. A job passes "$150K or more"
+when its currency is US dollars and its top figure reaches $150,000. Pay in other currencies, like SGD, still
+shows on the card and passes "Shows pay". Each career radar skill links to `jobs.html#skill=...`.
+
+Pearson is read from its own RSS feed (`fetch_company_rss`). Its items have a title, a link, a date and
+a description but no place, so the feed is asked once per city in `locations` (`?location=Bangalore, IND`),
+page by page, until a page is empty or repeats; a job listed in two cities gets both.
 
 ## Step 6: Running on a schedule (`.github/workflows/update.yml`)
 

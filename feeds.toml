@@ -330,6 +330,8 @@ companies = [
   { name = "Druva", greenhouse = "druva" },
   { name = "SambaNova", greenhouse = "sambanovasystems" },
   { name = "Mixpanel", greenhouse = "mixpanel" },
+  # Pearson's own site has an RSS feed but its items don't say where a job is, so it's read one city at a time.
+  { name = "Pearson", id = "pearson", rss = "https://pearson.jobs/jobs/feeds/rss", page = "https://pearson.jobs/jobs/", locations = ["Bangalore, IND", "Chennai, IND", "Noida, IND", "Hyderabad, IND", "Gurgaon, IND", "Mumbai, IND", "Pune, IND"] },
   { name = "Mindtickle", lever = "mindtickle" },
   { name = "Zeta", lever = "zeta" },
   { name = "Sarvam AI", ashby = "sarvam" },
