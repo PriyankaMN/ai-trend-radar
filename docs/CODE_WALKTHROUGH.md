@@ -276,7 +276,7 @@ problem with job boards can never break the news page.
    different shape: Hacker News gives a thread whose top-level comments are job posts, Remotive and
    Himalayas give JSON with a `jobs` list, Remote OK gives a list whose first entry is a legal
    notice, and We Work Remotely is plain RSS. Company careers pages are one source of kind
-   `companies` (`fetch_companies`): each company is asked through Greenhouse's or Lever's open job
+   `companies` (`fetch_companies`): each company is asked through Greenhouse's, Lever's or Ashby's open job
    feed, and one company failing doesn't stop the others. Greenhouse sends descriptions as escaped
    HTML (`&lt;p&gt;`), so `parse_greenhouse` unescapes it before the tags come off. Each parser
    turns a post into a `Post` (key, source,
@@ -311,13 +311,15 @@ compared month to month; "400 posts" can't.
 Company posts also carry a small `job` card (`_job` in `career.py`): title, company, location, team,
 the apply link (kept only if it starts with `https://`), pay and years. `extract_pay` looks for the
 first range with a currency, like `$180,000—$250,000` or `₹18,00,000 - ₹30,00,000`, and skips tiny
-numbers such as "$5 - $10 credits". Lever sometimes gives pay as a field (`salaryRange`), which wins.
+numbers such as "$5 - $10 credits". Lever sometimes gives pay as a field (`salaryRange`), and Ashby as a
+summary like `$207K - $285K` (`_ashby_pay`); both win over the text.
 `extract_years` finds "5+ years" only when words like "experience" follow, so "12 years old" doesn't
 count. `job_cards` adds the skills and sorts newest first; `merge_jobs` keeps the last known jobs of a
 company whose page couldn't be read. `cli.py` writes `site/jobs.json` and `build.render_jobs` writes a
 light `jobs.html` whose script loads that file and does the filtering, searching and saving in the
-browser (`JOBS_JS`). Filters live in the address (`#skill=Python&where=india`), so a filtered list can
-be shared, and each career radar skill links to `jobs.html#skill=...`.
+browser (`JOBS_JS`). Filters live in the address (`#skill=Python&where=india&co=Stripe|OpenAI`), so a filtered list can
+be shared. The **companies** box lists every company with its number of open jobs; tick one or more to see only
+their jobs. Each career radar skill links to `jobs.html#skill=...`.
 
 ## Step 6: Running on a schedule (`.github/workflows/update.yml`)
 

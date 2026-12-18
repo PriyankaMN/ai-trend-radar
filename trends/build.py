@@ -374,6 +374,14 @@ gap:4px 14px;color:var(--muted);font-size:.88rem;margin:4px 0}.job .facts b{colo
 border-radius:8px;padding:5px 8px}.filters label{display:inline-flex;gap:6px;align-items:center;font-size:.9rem;
 color:var(--muted);cursor:pointer}#count{color:var(--muted);font-size:.9rem;margin:0 0 10px}
 #more{display:block;margin:10px auto 20px}
+.cos{position:relative}.cos summary{list-style:none;cursor:pointer;font-size:.9rem;background:var(--card);
+border:1px solid var(--line);border-radius:8px;padding:5px 8px}.cos summary::-webkit-details-marker{display:none}
+.cos[open] summary{border-color:var(--accent,#888)}.cobox{position:absolute;z-index:5;left:0;top:calc(100% + 4px);
+width:min(320px,85vw);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;
+box-shadow:0 6px 24px rgba(0,0,0,.25)}.cobox input[type=search]{width:100%;box-sizing:border-box;margin-bottom:6px}
+.colist{max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:2px}.colist label{display:flex;justify-content:space-between;
+color:var(--text);padding:2px 4px}.colist label span{color:var(--muted);font-size:.8rem}.cobtns{display:flex;
+justify-content:flex-end;gap:8px;margin-top:6px}
 """
 
 JOBS_JS = r"""
@@ -382,14 +390,15 @@ const INDIA=/india|bengaluru|bangalore|mumbai|pune|hyderabad|gurugram|gurgaon|de
 const KEY='radar-saved-jobs';let saved=new Set();try{saved=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch(e){}
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify([...saved]))}catch(e){}};
 let JOBS=[],shown=100;const WEEK=Date.now()-7*864e5;
-const st={q:'',skill:'',where:'',exp:'',pay:false,fresh:false,saved:false};
+const st={q:'',co:'',skill:'',where:'',exp:'',pay:false,fresh:false,saved:false};
+const coSet=()=>new Set(st.co?st.co.split('|'):[]);let CO=new Set();
 function readHash(){const h=new URLSearchParams(location.hash.slice(1));
 for(const k of Object.keys(st)){if(!h.has(k))continue;st[k]=typeof st[k]==='boolean'?h.get(k)==='1':h.get(k)}}
 function writeHash(){const h=new URLSearchParams();for(const[k,v]of Object.entries(st)){if(v===true)h.set(k,'1');else if(v)h.set(k,v)}
 history.replaceState(null,'',h.toString()?'#'+h:location.pathname)}
 function expOk(y){if(!st.exp)return true;if(y==null)return false;
 return st.exp==='0-2'?y<=2:st.exp==='3-5'?y>=3&&y<=5:y>=6}
-function match(j){if(st.skill&&!j.skills.includes(st.skill))return false;
+function match(j){if(CO.size&&!CO.has(j.company))return false;if(st.skill&&!j.skills.includes(st.skill))return false;
 if(st.where==='india'&&!INDIA.test(j.location))return false;if(st.where==='remote'&&!j.remote)return false;
 if(st.pay&&!j.pay)return false;if(st.fresh&&new Date(j.posted).getTime()<WEEK)return false;
 if(st.saved&&!saved.has(j.id))return false;if(!expOk(j.years))return false;
@@ -409,7 +418,9 @@ else if(new Date(j.posted).getTime()>=WEEK){const sk=el('div',{class:'sk'});sk.a
 const b=el('button',{class:'act',type:'button','aria-pressed':String(saved.has(j.id)),title:'Save this job'},saved.has(j.id)?'★ Saved':'☆ Save');
 b.onclick=()=>{saved.has(j.id)?saved.delete(j.id):saved.add(j.id);store();b.setAttribute('aria-pressed',String(saved.has(j.id)));b.textContent=saved.has(j.id)?'★ Saved':'☆ Save'};
 row.append(left,b);d.append(row);return d}
-function render(){writeHash();const list=$('#jobs');list.textContent='';const m=JOBS.filter(match);
+function coLabel(){const n=CO.size;$('#cosum').textContent=n===0?'All companies':n===1?[...CO][0]:n+' companies';
+$$('#colist input').forEach(b=>{b.checked=CO.has(b.value)})}
+function render(){CO=coSet();coLabel();writeHash();const list=$('#jobs');list.textContent='';const m=JOBS.filter(match);
 $('#count').textContent=m.length.toLocaleString()+' of '+JOBS.length.toLocaleString()+' open jobs';
 m.slice(0,shown).forEach(j=>list.append(card(j)));if(!m.length)list.append(el('p',{class:'empty'},'No jobs match these filters.'));
 $('#more').hidden=m.length<=shown}
@@ -419,10 +430,18 @@ $('#q').oninput=e=>{st.q=e.target.value;shown=100;render()};
 for(const k of['skill','where','exp'])$('#'+k).onchange=e=>{st[k]=e.target.value;shown=100;render()};
 for(const k of['pay','fresh','saved'])$('#'+k).onchange=e=>{st[k]=e.target.checked;shown=100;render()};
 $('#more').onclick=()=>{shown+=100;render()}}
+function buildCompanies(){const counts={};JOBS.forEach(j=>{counts[j.company]=(counts[j.company]||0)+1});
+const list=$('#colist');list.textContent='';Object.keys(counts).sort((a,b)=>a.localeCompare(b)).forEach(n=>{
+const l=el('label');const b=el('input',{type:'checkbox',value:n});b.onchange=()=>{const s=coSet();b.checked?s.add(n):s.delete(n);
+st.co=[...s].join('|');shown=100;render()};l.append(b,document.createTextNode(' '+n+' '),el('span',{},counts[n].toLocaleString()));
+list.append(l)});
+$('#coq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#colist label').forEach(l=>{l.hidden=!l.textContent.toLowerCase().includes(q)})};
+$('#coclear').onclick=()=>{st.co='';shown=100;render()}}
+document.addEventListener('click',e=>{const d=$('#cos');if(d.open&&!d.contains(e.target))d.open=false});
 readHash();bind();
 fetch('jobs.json').then(r=>r.json()).then(d=>{JOBS=d.jobs||[];
 const names=[...new Set(JOBS.flatMap(j=>j.skills))].sort();const sel=$('#skill');
-names.forEach(n=>sel.append(el('option',{value:n},n)));sel.value=st.skill;render()})
+names.forEach(n=>sel.append(el('option',{value:n},n)));sel.value=st.skill;buildCompanies();render()})
 .catch(()=>{$('#count').textContent='The job list could not be loaded. Try again after the next update.'});
 window.addEventListener('hashchange',()=>{readHash();bind();render()});
 """
@@ -453,6 +472,9 @@ def render_jobs(title: str, companies: list[dict], n_jobs: int, generated: datet
 <p class="sub">{escape(intro)} Updated {escape(when_text(generated))}</p>
 <div class="filters">
 <input type="search" id="q" placeholder="Search title, company or city" aria-label="Search jobs">
+<details class="cos" id="cos"><summary id="cosum">All companies</summary><div class="cobox">
+<input type="search" id="coq" placeholder="Find a company" aria-label="Find a company">
+<div class="colist" id="colist"></div><div class="cobtns"><button type="button" class="act" id="coclear">Show all companies</button></div></div></details>
 <select id="skill" aria-label="Skill"><option value="">Any skill</option></select>
 <select id="where" aria-label="Where"><option value="">Anywhere</option><option value="india">India</option><option value="remote">Remote</option></select>
 <select id="exp" aria-label="Experience"><option value="">Any experience</option><option value="0-2">Up to 2 years</option>

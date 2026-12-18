@@ -238,12 +238,42 @@ def parse_lever(data: bytes, source: str, company: str, name: str = "") -> list[
     return out
 
 
+def _ashby_pay(j: dict) -> str | None:
+    comp = j.get("compensation")
+    if not isinstance(comp, dict):
+        return None
+    text = comp.get("scrapeableCompensationSalarySummary") or comp.get("compensationTierSummary")
+    return clean_text(text, 80) if isinstance(text, str) and text.strip() else None
+
+
+def parse_ashby(data: bytes, source: str, company: str, name: str = "") -> list[Post]:
+    """A company's Ashby job board: api.ashbyhq.com/posting-api/job-board/<id>?includeCompensation=true."""
+    out = []
+    for j in json.loads(data).get("jobs", []):
+        if not isinstance(j, dict) or j.get("isListed") is False:
+            continue
+        places = [j.get("location") or ""] + [x.get("location", "") for x in j.get("secondaryLocations") or []
+                                              if isinstance(x, dict)]
+        where = ", ".join(dict.fromkeys(p for p in places if p))
+        when = _when(j.get("publishedAt"))
+        if j.get("id") and when:
+            body = j.get("descriptionPlain") or ""
+            remote = bool(j.get("isRemote")) and j.get("workplaceType") != "Hybrid"
+            out.append(Post(f"ab:{company}:{j['id']}", source, when, _text(j.get("title"), where, body),
+                            remote or bool(REMOTE_RE.search(where)),
+                            _job(name or company, j.get("title"), where, j.get("team") or j.get("department"),
+                                 j.get("jobUrl"), clean_text(body, 50000), _ashby_pay(j))))
+    return out
+
+
 def company_page(c: dict) -> str:
     """The company's own public jobs page, for the credits."""
     if c.get("greenhouse"):
         return "https://job-boards.greenhouse.io/" + urllib.parse.quote(c["greenhouse"])
     if c.get("lever"):
         return "https://jobs.lever.co/" + urllib.parse.quote(c["lever"])
+    if c.get("ashby"):
+        return "https://jobs.ashbyhq.com/" + urllib.parse.quote(c["ashby"])
     return ""
 
 
@@ -262,12 +292,16 @@ def fetch_companies(src: dict, get=None) -> tuple[list[Post], list[str]]:
                 token = urllib.parse.quote(c["lever"])
                 return parse_lever(get(f"https://api.lever.co/v0/postings/{token}?mode=json"),
                                    name, c["lever"], c.get("name", "")), None
-            return [], f"{c.get('name')}: no greenhouse or lever id"
+            if c.get("ashby"):
+                token = urllib.parse.quote(c["ashby"])
+                return parse_ashby(get(f"https://api.ashbyhq.com/posting-api/job-board/{token}?includeCompensation=true"),
+                                   name, c["ashby"], c.get("name", "")), None
+            return [], f"{c.get('name')}: no greenhouse, lever or ashby id"
         except Exception as exc:  # noqa: BLE001 - report and carry on
             return [], f"{c.get('name')}: {exc.__class__.__name__}: {exc}"
 
     posts, errors = [], []
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=8) as pool:
         for c, (got, err) in zip(src.get("companies", []), pool.map(one, src.get("companies", []))):
             if err:
                 errors.append(err)
@@ -399,7 +433,7 @@ def _window(records: dict[str, dict], start: str, end: str, max_per_company: int
     # so a few employers with hundreds of openings don't drown out everyone else.
     out, per_company = [], {}
     for k, r in sorted(rows, key=lambda kr: kr[1].get("d", ""), reverse=True):
-        if k.startswith(("gh:", "lv:")):
+        if k.startswith(("gh:", "lv:", "ab:")):
             company = k.rsplit(":", 1)[0]
             per_company[company] = per_company.get(company, 0) + 1
             if per_company[company] > max_per_company:

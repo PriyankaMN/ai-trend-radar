@@ -26,7 +26,7 @@ marks stay in the reader's own browser; nothing is sent anywhere.
 
 A third page, **Jobs**, lists the open jobs from those company careers pages: title, company, team,
 location, pay when the post states it, and an estimate of the experience asked for (read from lines
-like "5+ years"). Filter by skill, India or remote, experience, "shows pay" and "new this week", or
+like "5+ years"). Pick one or more companies, filter by skill, India or remote, experience, "shows pay" and "new this week", or
 search by title, company or city. Star a job to save it; saved jobs stay in your browser only. Each
 job links to the company's own page to apply. Only those short fields are kept, never the full post,
 and the list is replaced on every update so filled jobs drop off. Job boards such as Himalayas and
@@ -40,15 +40,16 @@ Times on every page are shown in UTC and in one local time zone (IST by default;
 A second page, **Career radar**, shows which skills job posts ask for most right now and which
 are rising or falling compared with the month before. It counts public job posts from Hacker
 News's monthly *Who is hiring?* threads, Remotive, Remote OK, Himalayas, We Work Remotely and
-Arbeitnow, plus the careers pages of 23 companies (AI labs, tech companies and Indian startups such as
-CRED, Groww, InMobi, Meesho and Paytm)
-whose jobs pages run on Greenhouse or Lever, two hiring tools that offer an open job feed. Tap a
+Arbeitnow, plus the careers pages of 61 companies (AI labs such as OpenAI and Anthropic, product
+companies, and Indian startups such as Sarvam AI, Atlan, CRED, Groww, Meesho and Paytm)
+whose jobs pages run on Greenhouse, Lever or Ashby, three hiring tools that offer an open job feed. Tap a
 skill to see what it is, how to start learning it, and this week's news about it.
 
 To add a company, find its jobs page. If the address starts with `job-boards.greenhouse.io/` or
-`jobs.lever.co/`, add its last part to the `companies` list in `feeds.toml`, for example
-`{ name = "Acme", greenhouse = "acme" }`. Big companies with their own career sites have no open
-feed, and their terms often forbid automated reading, so they're left out.
+`jobs.lever.co/` or `jobs.ashbyhq.com/`, add its last part to the `companies` list in `feeds.toml`,
+for example `{ name = "Acme", greenhouse = "acme" }` or `{ name = "Acme", ashby = "acme" }`. Companies
+whose careers site runs on Workday, Oracle or their own system (Pearson, Google, Microsoft, Flipkart and
+many others) have no open feed, and their terms often forbid automated reading, so they're left out.
 
 It's a count, not AI: each post is checked for each skill's keywords once. Only the date and the
 list of skills found are kept (in `data/career.json`, for about two months); the posts themselves

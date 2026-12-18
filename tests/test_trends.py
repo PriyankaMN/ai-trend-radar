@@ -410,6 +410,29 @@ class CareerTests(unittest.TestCase):
         self.assertIn('href="https://job-boards.greenhouse.io/acme"', page)
         self.assertIn('href="https://jobs.lever.co/beta"', page)
 
+    def test_ashby_feed(self):
+        ts = (NOW - timedelta(days=2)).isoformat()
+        ashby = json.dumps({"apiVersion": "1", "jobs": [
+            {"id": "x1", "title": "Applied AI Engineer", "location": "Bengaluru",
+             "secondaryLocations": [{"location": "Remote - India"}], "publishedAt": ts, "isListed": True,
+             "isRemote": False, "workplaceType": "OnSite", "team": "AI", "descriptionPlain": "RAG with Python. 4+ years of experience.",
+             "jobUrl": "https://jobs.ashbyhq.com/gamma/x1",
+             "compensation": {"scrapeableCompensationSalarySummary": "$150K - $200K"}},
+            {"id": "x2", "title": "Hidden", "publishedAt": ts, "isListed": False},
+            {"id": "x3", "title": "Bad link", "location": "Remote", "publishedAt": ts, "isRemote": True,
+             "workplaceType": "Remote", "jobUrl": "javascript:alert(1)"}]}).encode()
+        posts = career.parse_ashby(ashby, "Companies", "gamma", "Gamma")
+        self.assertEqual([p.key for p in posts], ["ab:gamma:x1", "ab:gamma:x3"])
+        job = posts[0].job
+        self.assertEqual((job["company"], job["location"], job["team"], job["pay"], job["years"]),
+                         ("Gamma", "Bengaluru, Remote - India", "AI", "$150K - $200K", 4))
+        self.assertTrue(posts[1].remote)
+        self.assertEqual(posts[1].job["url"], "")
+        self.assertEqual(career.company_page({"ashby": "gamma"}), "https://jobs.ashbyhq.com/gamma")
+        page = build.render_jobs("T", [{"name": "Gamma", "ashby": "gamma"}], 2)
+        self.assertIn('id="colist"', page)
+        self.assertIn('href="https://jobs.ashbyhq.com/gamma"', page)
+
     def test_job_cards(self):
         ts = NOW - timedelta(days=2)
         gh = json.dumps({"jobs": [{"id": 7, "title": "AI Engineer", "first_published": ts.isoformat(),

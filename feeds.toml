@@ -282,10 +282,11 @@ home = "https://www.arbeitnow.com"
 every_hours = 5
 
 
-# Companies whose own careers page runs on Greenhouse or Lever. Both offer an open job feed,
+# Companies whose own careers page runs on Greenhouse, Lever or Ashby. All three offer an open job feed,
 # meant for building job pages, that needs no sign-in or key. Add or remove companies here:
 # the id is the last part of the company's jobs page address, for example
-# job-boards.greenhouse.io/anthropic -> greenhouse = "anthropic", jobs.lever.co/mistral -> lever = "mistral".
+# job-boards.greenhouse.io/anthropic -> greenhouse = "anthropic", jobs.lever.co/cred -> lever = "cred",
+# jobs.ashbyhq.com/openai -> ashby = "openai".
 # Big companies with their own career sites (no open feed) are left out on purpose.
 [[career.sources]]
 name = "Company career pages"
@@ -316,6 +317,47 @@ companies = [
   { name = "CRED", lever = "cred" },
   { name = "Meesho", lever = "meesho" },
   { name = "Paytm", lever = "paytm" },
+  # Product companies and startups with offices in India
+  { name = "Okta", greenhouse = "okta" },
+  { name = "Zscaler", greenhouse = "zscaler" },
+  { name = "Zeta Global", greenhouse = "zetaglobal" },
+  { name = "HighRadius", greenhouse = "highradius" },
+  { name = "Fivetran", greenhouse = "fivetran" },
+  { name = "HackerRank", greenhouse = "hackerrank" },
+  { name = "Glean", greenhouse = "gleanwork" },
+  { name = "New Relic", greenhouse = "newrelic" },
+  { name = "Twilio", greenhouse = "twilio" },
+  { name = "Druva", greenhouse = "druva" },
+  { name = "SambaNova", greenhouse = "sambanovasystems" },
+  { name = "Mixpanel", greenhouse = "mixpanel" },
+  { name = "Mindtickle", lever = "mindtickle" },
+  { name = "Zeta", lever = "zeta" },
+  { name = "Sarvam AI", ashby = "sarvam" },
+  { name = "Atlan", ashby = "atlan" },
+  { name = "Anyscale", ashby = "anyscale" },
+  { name = "Snowflake", ashby = "snowflake" },
+  # AI labs and AI startups
+  { name = "OpenAI", ashby = "openai" },
+  { name = "Cohere", ashby = "cohere" },
+  { name = "Perplexity", ashby = "perplexity" },
+  { name = "ElevenLabs", ashby = "elevenlabs" },
+  { name = "Harvey", ashby = "harvey" },
+  { name = "Cerebras", ashby = "cerebras" },
+  { name = "Writer", ashby = "writer" },
+  { name = "CoreWeave", greenhouse = "coreweave" },
+  # Product companies
+  { name = "Notion", ashby = "notion" },
+  { name = "Linear", ashby = "linear" },
+  { name = "Replit", ashby = "replit" },
+  { name = "Supabase", ashby = "supabase" },
+  { name = "Temporal", ashby = "temporal" },
+  { name = "Amplitude", ashby = "amplitude" },
+  { name = "Duolingo", greenhouse = "duolingo" },
+  { name = "Asana", greenhouse = "asana" },
+  { name = "Reddit", greenhouse = "reddit" },
+  { name = "Pinterest", greenhouse = "pinterest" },
+  { name = "Intercom", greenhouse = "intercom" },
+  { name = "Vercel", greenhouse = "vercel" },
 ]
 
 [[career.skills]]
