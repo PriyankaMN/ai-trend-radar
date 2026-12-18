@@ -6,6 +6,7 @@ list of skills it mentions, kept in data/career.json for about two months.
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import re
@@ -133,6 +134,78 @@ def parse_job_rss(data: bytes, source: str) -> list[Post]:
             for it in parse_feed(data, source)]
 
 
+def parse_greenhouse(data: bytes, source: str, company: str) -> list[Post]:
+    """A company's Greenhouse job board: boards-api.greenhouse.io/v1/boards/<id>/jobs?content=true."""
+    out = []
+    for j in json.loads(data).get("jobs", []):
+        where = (j.get("location") or {}).get("name") or ""
+        when = _when(j.get("first_published") or j.get("updated_at"))
+        if j.get("id") and when:
+            # Greenhouse sends the description as escaped HTML, so unescape it before tags come off.
+            out.append(Post(f"gh:{company}:{j['id']}", source, when,
+                            _text(j.get("title"), where, html.unescape(j.get("content") or "")),
+                            bool(REMOTE_RE.search(where))))
+    return out
+
+
+def parse_lever(data: bytes, source: str, company: str) -> list[Post]:
+    """A company's Lever job board: api.lever.co/v0/postings/<id>?mode=json."""
+    out = []
+    for j in json.loads(data):
+        if not isinstance(j, dict):
+            continue
+        cats = j.get("categories") or {}
+        where = cats.get("location") or ""
+        created = j.get("createdAt")
+        when = _when(created / 1000) if isinstance(created, (int, float)) else None
+        lists = [x.get("content", "") for x in j.get("lists") or [] if isinstance(x, dict)]
+        if j.get("id") and when:
+            out.append(Post(f"lv:{company}:{j['id']}", source, when,
+                            _text(j.get("text"), where, j.get("descriptionPlain"), lists,
+                                  j.get("additionalPlain")),
+                            j.get("workplaceType") == "remote" or bool(REMOTE_RE.search(where))))
+    return out
+
+
+def company_page(c: dict) -> str:
+    """The company's own public jobs page, for the credits."""
+    if c.get("greenhouse"):
+        return "https://job-boards.greenhouse.io/" + urllib.parse.quote(c["greenhouse"])
+    if c.get("lever"):
+        return "https://jobs.lever.co/" + urllib.parse.quote(c["lever"])
+    return ""
+
+
+def fetch_companies(src: dict, get=None) -> tuple[list[Post], list[str]]:
+    """Every company in src["companies"]. One company failing doesn't stop the others."""
+    get = get or http_get
+    name = src["name"]
+
+    def one(c):
+        try:
+            if c.get("greenhouse"):
+                token = urllib.parse.quote(c["greenhouse"])
+                return parse_greenhouse(get(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true"),
+                                        name, c["greenhouse"]), None
+            if c.get("lever"):
+                token = urllib.parse.quote(c["lever"])
+                return parse_lever(get(f"https://api.lever.co/v0/postings/{token}?mode=json"),
+                                   name, c["lever"]), None
+            return [], f"{c.get('name')}: no greenhouse or lever id"
+        except Exception as exc:  # noqa: BLE001 - report and carry on
+            return [], f"{c.get('name')}: {exc.__class__.__name__}: {exc}"
+
+    posts, errors = [], []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for c, (got, err) in zip(src.get("companies", []), pool.map(one, src.get("companies", []))):
+            if err:
+                errors.append(err)
+            else:
+                log.info("  %-30s %4d job posts", c.get("name"), len(got))
+                posts += got
+    return posts, errors
+
+
 # ---------------------------------------------------------------- fetching
 
 def http_get(url: str) -> bytes:
@@ -183,10 +256,17 @@ def fetch_jobs(sources: list[dict], last_fetched: dict[str, str], now: datetime,
 
     def one(src):
         try:
+            if src.get("kind") == "companies":
+                got, errs = fetch_companies(src, get)
+                if errs and not got:
+                    raise RuntimeError("; ".join(errs))
+                company_errors.extend(f"{src['name']}: {e}" for e in errs)
+                return src, got, None
             return src, fetch_source(src, get), None
         except Exception as exc:  # noqa: BLE001 - report and carry on
             return src, [], f"{src.get('name')}: {exc.__class__.__name__}: {exc}"
 
+    company_errors: list[str] = []
     posts, errors, fetched = [], [], []
     with ThreadPoolExecutor(max_workers=6) as pool:
         for src, got, err in pool.map(one, due):
@@ -197,7 +277,9 @@ def fetch_jobs(sources: list[dict], last_fetched: dict[str, str], now: datetime,
                 log.info("%-32s %4d job posts", src["name"], len(got))
                 posts += got
                 fetched.append(src["name"])
-    return posts, errors, fetched
+    for err in company_errors:
+        log.warning("Skipped %s", err)
+    return posts, errors + company_errors, fetched
 
 
 # ---------------------------------------------------------------- counting

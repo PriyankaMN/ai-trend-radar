@@ -279,6 +279,53 @@ kind = "arbeitnow"
 home = "https://www.arbeitnow.com"
 every_hours = 5
 
+
+# Companies whose own careers page runs on Greenhouse or Lever. Both offer an open job feed,
+# meant for building job pages, that needs no sign-in or key. Add or remove companies here:
+# the id is the last part of the company's jobs page address, for example
+# job-boards.greenhouse.io/anthropic -> greenhouse = "anthropic", jobs.lever.co/mistral -> lever = "mistral".
+# Big companies with their own career sites (no open feed) are left out on purpose.
+[[career.sources]]
+name = "Company career pages"
+kind = "companies"
+every_hours = 5
+companies = [
+  { name = "Anthropic", greenhouse = "anthropic" },
+  { name = "Google DeepMind", greenhouse = "deepmind" },
+  { name = "xAI", greenhouse = "xai" },
+  { name = "Databricks", greenhouse = "databricks" },
+  { name = "Scale AI", greenhouse = "scaleai" },
+  { name = "Together AI", greenhouse = "togetherai" },
+  { name = "Runway", greenhouse = "runwayml" },
+  { name = "Stripe", greenhouse = "stripe" },
+  { name = "Figma", greenhouse = "figma" },
+  { name = "Cloudflare", greenhouse = "cloudflare" },
+  { name = "GitLab", greenhouse = "gitlab" },
+  { name = "Datadog", greenhouse = "datadog" },
+  { name = "MongoDB", greenhouse = "mongodb" },
+  { name = "Elastic", greenhouse = "elastic" },
+  { name = "Airbnb", greenhouse = "airbnb" },
+  { name = "Dropbox", greenhouse = "dropbox" },
+  { name = "Discord", greenhouse = "discord" },
+  { name = "Coinbase", greenhouse = "coinbase" },
+  { name = "Samsara", greenhouse = "samsara" },
+  { name = "Rubrik", greenhouse = "rubrik" },
+  { name = "Postman", greenhouse = "postman" },
+  { name = "PhonePe", greenhouse = "phonepe" },
+  { name = "Groww", greenhouse = "groww" },
+  { name = "BrowserStack", greenhouse = "browserstack" },
+  { name = "InMobi", greenhouse = "inmobi" },
+  { name = "Mistral AI", lever = "mistral" },
+  { name = "Palantir", lever = "palantir" },
+  { name = "Spotify", lever = "spotify" },
+  { name = "Plaid", lever = "plaid" },
+  { name = "CRED", lever = "cred" },
+  { name = "Razorpay", lever = "razorpay" },
+  { name = "Meesho", lever = "meesho" },
+  { name = "Zepto", lever = "zepto" },
+  { name = "Paytm", lever = "paytm" },
+]
+
 [[career.skills]]
 name = "LLMs & generative AI"
 keywords = ["llm*", "genai", "generative ai", "large language model*", "gpt*", "openai", "anthropic", "claude", "gemini"]

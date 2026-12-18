@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 
+from .career import company_page
 from .fetch import Item, safe_link
 from .rank import GENERAL, GENERAL_LABEL
 
@@ -293,9 +294,17 @@ def render_career(title: str, a: dict, skills: list[dict], news: dict[str, int],
         stats.append((f'{a["region"]:.0f}%', f"mention {region_label}"))
     stats_html = "".join(f'<div class="stat"><b>{escape(v)}</b><span>{escape(k)}</span></div>' for v, k in stats)
     lis = "".join(f"<li>{escape(x)}</li>" for x in lines)
-    credits = ", ".join(
-        f'<a href="{escape(s["home"])}" rel="noopener">{escape(s["name"])}</a>'
-        if safe_link(s.get("home")) else escape(s["name"]) for s in sources)
+    def credit(name: str, home: str | None) -> str:
+        return (f'<a href="{escape(home)}" rel="noopener">{escape(name)}</a>'
+                if safe_link(home) else escape(name))
+
+    def credit_source(s: dict) -> str:
+        if s.get("kind") == "companies":
+            names = ", ".join(credit(c.get("name", "?"), company_page(c)) for c in s.get("companies", []))
+            return f'{escape(s["name"])} ({names})'
+        return credit(s["name"], s.get("home"))
+
+    credits = ", ".join(credit_source(s) for s in sources)
     counts = ", ".join(f"{escape(k)} {v}" for k, v in sorted(a["by_source"].items(), key=lambda kv: -kv[1]))
     err = (" Some job boards couldn't be read this time, so their numbers come from earlier updates."
            if errors else "")
@@ -320,7 +329,7 @@ Updated {generated.strftime("%d %b %Y, %H:%M")} UTC</p>
 <footer>Each percentage is the share of job posts that mention the skill, counting each post once.
 Rises and falls compare only job boards that have posts in both months, so a new board can't fake a trend.
 Tap a skill to see what it is and how to start. Counted from public job posts on {credits}
-({counts}). These boards lean toward remote and tech jobs in the US and Europe, so treat the numbers as a
+({counts}). These sources lean toward tech jobs in the US and Europe, so treat the numbers as a
 direction, not a census. LinkedIn, Indeed and Naukri aren't included because their terms don't let apps
 read their job posts.{escape(err)}</footer>
 <script>{CAREER_JS}</script></body></html>"""

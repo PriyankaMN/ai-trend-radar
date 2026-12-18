@@ -27,7 +27,14 @@ marks stay in the reader's own browser; nothing is sent anywhere.
 A second page, **Career radar**, shows which skills job posts ask for most right now and which
 are rising or falling compared with the month before. It counts public job posts from Hacker
 News's monthly *Who is hiring?* threads, Remotive, Remote OK, Himalayas, We Work Remotely and
-Arbeitnow. Tap a skill to see what it is, how to start learning it, and this week's news about it.
+Arbeitnow, plus the careers pages of about 30 companies (AI labs, tech companies and Indian startups)
+whose jobs pages run on Greenhouse or Lever, two hiring tools that offer an open job feed. Tap a
+skill to see what it is, how to start learning it, and this week's news about it.
+
+To add a company, find its jobs page. If the address starts with `job-boards.greenhouse.io/` or
+`jobs.lever.co/`, add its last part to the `companies` list in `feeds.toml`, for example
+`{ name = "Acme", greenhouse = "acme" }`. Big companies with their own career sites have no open
+feed, and their terms often forbid automated reading, so they're left out.
 
 It's a count, not AI: each post is checked for each skill's keywords once. Only the date and the
 list of skills found are kept (in `data/career.json`, for about two months); the posts themselves

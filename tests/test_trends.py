@@ -359,6 +359,50 @@ class CareerTests(unittest.TestCase):
         self.assertIn('aria-current="page"', page)
         self.assertIn('data-sort="up"', page)
 
+    def test_company_feeds(self):
+        ts = NOW - timedelta(days=3)
+        greenhouse = json.dumps({"jobs": [
+            {"id": 11, "title": "ML Engineer", "first_published": ts.isoformat(),
+             "location": {"name": "Remote - US"},
+             "content": "&lt;p&gt;Build &lt;b&gt;LLM&lt;/b&gt; tools in Python&lt;/p&gt;"},
+            {"id": 12, "title": "No date"}]}).encode()
+        lever = json.dumps([
+            {"id": "a1", "text": "Data Engineer", "createdAt": int(ts.timestamp() * 1000),
+             "categories": {"location": "Bengaluru"}, "workplaceType": "onsite",
+             "descriptionPlain": "SQL and Spark", "lists": [{"text": "You", "content": "<li>Python</li>"}]},
+            "not a job"]).encode()
+
+        def get(url):
+            if "greenhouse.io/v1/boards/acme/" in url:
+                return greenhouse
+            if "lever.co/v0/postings/beta" in url:
+                return lever
+            raise OSError("404")
+
+        src = [{"name": "Companies", "kind": "companies", "companies": [
+            {"name": "Acme", "greenhouse": "acme"}, {"name": "Beta", "lever": "beta"},
+            {"name": "Gone", "greenhouse": "gone"}]}]
+        posts, errors, fetched = career.fetch_jobs(src, {}, NOW, get=get)
+        self.assertEqual(sorted(p.key for p in posts), ["gh:acme:11", "lv:beta:a1"])
+        by_key = {p.key: p for p in posts}
+        self.assertTrue(by_key["gh:acme:11"].remote)
+        self.assertIn("LLM tools in Python", by_key["gh:acme:11"].text)  # escaped HTML is unescaped
+        self.assertFalse(by_key["lv:beta:a1"].remote)
+        self.assertIn("Python", by_key["lv:beta:a1"].text)
+        self.assertEqual(fetched, ["Companies"])  # one company failing doesn't drop the others
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Gone", errors[0])
+        # If every company fails, the whole source counts as failed.
+        _, errors, fetched = career.fetch_jobs([{"name": "C", "kind": "companies",
+                                                  "companies": [{"name": "Gone", "lever": "gone"}]}],
+                                                {}, NOW, get=get)
+        self.assertEqual((len(errors), fetched), (1, []))
+        h = career.update_history({}, posts, career.SkillTagger(SKILLS, ["llm*"]), ["Companies"], NOW)
+        a = career.analyse(h, SKILLS, NOW, min_posts=2)
+        page = build.render_career("T", a, SKILLS, {}, src, career.takeaway(a), NOW, [], "")
+        self.assertIn('href="https://job-boards.greenhouse.io/acme"', page)
+        self.assertIn('href="https://jobs.lever.co/beta"', page)
+
     def test_menu_link_only_when_enabled(self):
         it = fetch.Item("A", "https://x.test/2", "S", NOW.isoformat())
         self.assertNotIn("career.html", build.render_page("T", [it], {}, {}, None, "none", NOW))

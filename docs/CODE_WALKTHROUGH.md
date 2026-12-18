@@ -275,7 +275,11 @@ problem with job boards can never break the news page.
 1. **Fetch** (`fetch_jobs`). Each job board has its own small parser, because each answers in a
    different shape: Hacker News gives a thread whose top-level comments are job posts, Remotive and
    Himalayas give JSON with a `jobs` list, Remote OK gives a list whose first entry is a legal
-   notice, and We Work Remotely is plain RSS. Each parser turns a post into a `Post` (key, source,
+   notice, and We Work Remotely is plain RSS. Company careers pages are one source of kind
+   `companies` (`fetch_companies`): each company is asked through Greenhouse's or Lever's open job
+   feed, and one company failing doesn't stop the others. Greenhouse sends descriptions as escaped
+   HTML (`&lt;p&gt;`), so `parse_greenhouse` unescapes it before the tags come off. Each parser
+   turns a post into a `Post` (key, source,
    date, text). `every_hours` in `feeds.toml` stops the app asking a board more often than it
    allows; the time of the last ask is saved in `data/career.json`.
 2. **Reduce** (`SkillTagger.record`). Each post becomes a tiny record: its date, its source, the
